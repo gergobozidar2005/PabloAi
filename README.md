@@ -59,12 +59,16 @@ without having to make major architectural decisions on its own.
 | 26 | [Security Completion](docs/architecture/26-security-completion.md) | STRIDE threat model, trust boundaries, secrets, KMS/rotation, supply chain, secure SDLC |
 | 27 | [Architecture Freeze & Governance](docs/architecture/27-architecture-freeze.md) | Frozen ADRs/contracts/APIs/events, breaking-change policy, change approval, evolution rules |
 | — | [ADR Index](docs/adr/README.md) | Architecture Decision Records |
+| — | [Engineering Program](docs/program/engineering-program.md) | Milestones, GitHub Project structure, epics, dependency graph, critical path, DoR/DoD, implementation waves |
+| — | [MVP Issue Breakdown](docs/program/mvp-issue-breakdown.md) | 89 import-ready issues across 15 epics for milestones M0–M3 |
 
 > **Phase 1 hardening** produced docs 12–16 + ADRs 0021–0025 (closed the six P0
 > blockers). **Phase 2 completion** produced docs 17–27 + ADRs 0026–0030 (closed
 > the Major backlog). Both trace to the
 > [Architecture Readiness Review](docs/reviews/architecture-readiness-review-v1.md);
 > see the [Phase 2 final validation](docs/reviews/phase2-final-validation.md).
+> The **Engineering Program** (`docs/program/`) transforms the frozen architecture
+> into the executable delivery plan — it introduces no new architecture.
 
 ## Reading conventions
 
