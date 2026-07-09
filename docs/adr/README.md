@@ -43,6 +43,11 @@ Format follows [Michael Nygard's template](https://cognitect.com/blog/2011/11/15
 | [0023](0023-effect-ledger-and-idempotency.md) | Effect ledger for effectively-once side effects | Accepted |
 | [0024](0024-core-contract-conventions.md) | Core contract conventions (context, streaming, errors, versioning) | Accepted |
 | [0025](0025-prompt-injection-posture-capability-boundary.md) | Prompt injection unsolved; capability enforcement is the boundary | Accepted |
+| [0026](0026-data-model-and-tenancy-conventions.md) | Canonical data model & tenancy conventions (RLS + pooling) | Accepted |
+| [0027](0027-rest-api-conventions.md) | REST API conventions, error taxonomy & compatibility | Accepted |
+| [0028](0028-event-schema-and-evolution.md) | Event envelope, schema registry & evolution | Accepted |
+| [0029](0029-prompts-as-versioned-assets.md) | Prompts are versioned, tested, governed assets | Accepted |
+| [0030](0030-kms-and-key-management.md) | Envelope encryption, KMS & key rotation | Accepted |
 
 ## Writing a new ADR
 

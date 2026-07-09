@@ -16,7 +16,7 @@ component may hard-depend on a cloud-only primitive without a local fallback. Se
 
 | Profile | Audience | Shape | Stores |
 |---|---|---|---|
-| **Local single-node** | Devin (solo, privacy) | One process (modular monolith) or one `docker compose`; in-process event bus | Postgres (or SQLite for the very smallest), local dir for blobs, Ollama for models |
+| **Local single-node** | Devin (solo, privacy) | One process (modular monolith) or one `docker compose`; in-process event bus | **Postgres+pgvector** (bundled in compose — the standard local store; keeps vector/RAG parity with cloud), local dir for blobs, Ollama for models. *(SQLite is not used: it lacks pgvector and would silently drop RAG/memory — see [ADR-0005](../adr/0005-postgres-pgvector-first-datastore.md)/[ADR-0026](../adr/0026-data-model-and-tenancy-conventions.md).)* |
 | **Self-hosted server** | Small team / on-prem | Compose or a small Kubernetes install; a few replicas | Postgres, Redis, object storage, broker |
 | **Managed cloud (multi-tenant)** | SaaS | Kubernetes, autoscaled stateless services + worker pools; managed datastores | Managed Postgres/pgvector, Redis, S3, broker, secrets manager |
 | **Hybrid / BYO-model** | Enterprise | Control plane in cloud; sensitive data & model inference in customer VPC/on-prem | Customer-owned data stores + models |

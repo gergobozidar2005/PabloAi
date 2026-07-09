@@ -47,11 +47,24 @@ without having to make major architectural decisions on its own.
 | 14 | [Working Memory Consistency](docs/architecture/14-working-memory-consistency.md) | Blackboard ownership, concurrency (OCC), conflict resolution, recovery, isolation |
 | 15 | [Side-Effects & Idempotency](docs/architecture/15-side-effects-idempotency.md) | Effect ledger, replay protection, per-domain effect semantics, crash recovery |
 | 16 | [Capacity & Cost Model](docs/architecture/16-capacity-and-cost-model.md) | Workload model, sizing, performance budgets, cost model with numbers |
+| 17 | [Data Architecture](docs/architecture/17-data-architecture.md) | Domain model, ERD, schemas, keys, tenancy/RLS, migrations, indexing, partitioning, lifecycle |
+| 18 | [API Specification](docs/architecture/18-api-specification.md) | Resources, endpoints, error taxonomy→HTTP, streaming, pagination, idempotency, rate limits, compatibility |
+| 19 | [Event Catalog](docs/architecture/19-event-catalog.md) | Envelope, payload schemas, correlation/causation, ordering/delivery, replay, retention, DLQ, evolution, ownership |
+| 20 | [Prompt Architecture](docs/architecture/20-prompt-architecture.md) | Layered prompts, templates, versioning, composition, safety, testing, governance |
+| 21 | [Context & Token Management](docs/architecture/21-context-and-token-management.md) | Context assembly, token budgets, prioritization, compression, overflow, isolation, caching |
+| 22 | [Operational Readiness](docs/architecture/22-operational-readiness.md) | SLOs/SLAs, error budgets, RPO/RTO, DR, backups, alert thresholds, runbooks, incident response |
+| 23 | [Evaluation Framework](docs/architecture/23-evaluation-framework.md) | Golden datasets, scoring, routing/prompt/agent evals, acceptance thresholds, CI/release gates |
+| 24 | [Cost Governance](docs/architecture/24-cost-governance.md) | Budgets per scope, enforcement, alerts, forecasting, billing model, dashboards |
+| 25 | [Developer Experience](docs/architecture/25-developer-experience.md) | Repo layout, local dev, config, testing/debugging/release workflows, coding standards |
+| 26 | [Security Completion](docs/architecture/26-security-completion.md) | STRIDE threat model, trust boundaries, secrets, KMS/rotation, supply chain, secure SDLC |
+| 27 | [Architecture Freeze & Governance](docs/architecture/27-architecture-freeze.md) | Frozen ADRs/contracts/APIs/events, breaking-change policy, change approval, evolution rules |
 | — | [ADR Index](docs/adr/README.md) | Architecture Decision Records |
 
-> **Docs 12–16** and **ADRs 0021–0025** were produced by the **Architecture
-> Hardening Sprint** that closed the six P0 blockers from the
-> [Architecture Readiness Review](docs/reviews/architecture-readiness-review-v1.md).
+> **Phase 1 hardening** produced docs 12–16 + ADRs 0021–0025 (closed the six P0
+> blockers). **Phase 2 completion** produced docs 17–27 + ADRs 0026–0030 (closed
+> the Major backlog). Both trace to the
+> [Architecture Readiness Review](docs/reviews/architecture-readiness-review-v1.md);
+> see the [Phase 2 final validation](docs/reviews/phase2-final-validation.md).
 
 ## Reading conventions
 
