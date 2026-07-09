@@ -99,15 +99,102 @@ flowchart TB
 
 | Threat | Control |
 |---|---|
-| **Prompt injection / jailbreak via content or tool output** | Treat all retrieved content, tool results, and user files as **untrusted data**; boundary-tag it in the context; never let it silently escalate tool scopes; high-impact tool calls gated by policy/human approval; system prompts isolated from user content |
+| **Prompt injection / jailbreak via content or tool output** | **Treated as an unsolved, containable risk — not a solved one. See [§18.1](#181-prompt-injection-threat-model--honest-posture).** Containment (not prevention): capability-scoped tools, human gates on side effects, output validation, boundary-tagging — the security boundary is capability enforcement, never the prompt |
 | **Malicious/buggy tools & plugins** | Run in **sandboxes** (network egress allow-list, filesystem jail, CPU/mem/time limits, no host access); least-privilege capability tokens; signed & reviewed marketplace plugins; per-tool resource + cost quotas |
 | **Code execution abuse** | Ephemeral, isolated executors (gVisor/microVM/container-per-job), no persistent state, egress control, syscall filtering |
 | **Cross-tenant leakage** | `tenant_id` mandatory + RLS + repository guard + tests that assert isolation; separate cache namespaces; tenant tag on every event |
-| **Secret exfiltration** | Secrets only in a secrets manager, injected just-in-time, never logged; automatic secret-scanning in CI; egress controls on sandboxes |
+| **Secret exfiltration** | Secrets only in a secrets manager, never logged; automatic secret-scanning in CI; **secrets are NOT handed to untrusted tool code — an egress broker holds the credential and makes the outbound call on the tool's behalf. See [§18.2](#182-secrets-and-the-egress-broker).** Egress allow-lists on sandboxes |
 | **Model output causing harm** | Output validation/schema-checking before acting; side-effecting actions require validated structured output, not free text |
 | **Supply chain** | Pinned dependencies, SBOM, dependency scanning, signed builds, provenance for plugins |
 | **DoS / cost bombs** | Rate limits, per-tenant budgets & concurrency caps, circuit breakers, timeouts everywhere |
 | **AuthZ bypass** | Central policy engine, deny-by-default, negative tests, periodic access review |
+
+### 18.1 Prompt injection: threat model & honest posture
+
+**Resolves review blocker C6.** The previous text implied "boundary-tag untrusted
+content" *solves* prompt injection. It does not. We restate the posture honestly,
+because false assurance here is itself a security defect. Decision recorded in
+[ADR-0025](../adr/0025-prompt-injection-posture-capability-boundary.md).
+
+**Threat model.** Any content that reaches a model's context can attempt to
+redirect the model's behaviour: retrieved documents (RAG), tool/API outputs, web
+pages the Browser agent reads, user-uploaded files, prior memory, and content
+authored by *other* users/tenants in shared corpora. An attacker's goal is to make
+an agent (a) call a tool it shouldn't, (b) exfiltrate data via an allowed channel,
+(c) escalate scope, or (d) corrupt memory for future runs ("stored" injection).
+This is a live, **unsolved research problem**: current LLMs do **not** reliably
+distinguish instructions from data, and **delimiters/system-prompt hardening are
+bypassable**. We assume injection attempts *will sometimes succeed at the model
+layer* and design so that success there does not become harm.
+
+**Why capability-based security is the true boundary.** Since we cannot trust the
+model to refuse a malicious instruction, security **cannot** live in the prompt.
+It lives in what the model is *allowed to cause*:
+
+- An agent can only invoke tools on its `allowedTools` allow-list, and each tool
+  call is checked against the **capability tokens** in `RequestContext`
+  ([§17](#17-authentication--authorization),
+  [ADR-0009](../adr/0009-authz-rbac-plus-capability-tokens.md)). A model
+  "convinced" to exfiltrate data still holds no capability to reach an unapproved
+  destination — the Tool Runtime denies it (`CAPABILITY_MISSING`) **regardless of
+  what the prompt says.**
+- **Side-effecting/`Dangerous` actions require a human gate**
+  ([§15](15-side-effects-idempotency.md)) — injection cannot autonomously spend
+  money, delete prod, or send on the user's behalf without an approval the attacker
+  cannot forge.
+- **Least privilege per action** bounds blast radius: a compromised step can do
+  only what its narrow, scoped token permits, for that one call.
+
+This is defense-in-depth with the load-bearing layer being **enforcement outside
+the model**, not persuasion inside it.
+
+**Layered mitigations (reduce likelihood; do not eliminate it):**
+1. **Trust tagging & boundary marking** — all non-system content is `Untrusted`
+   ([§12](12-core-contracts.md)) and clearly demarcated in context. Reduces naive
+   attacks; not a guarantee.
+2. **Provenance & least-context** — retrieve only what's needed; never blend
+   untrusted content into the system-instruction channel.
+3. **Output validation** — side-effecting decisions must be **structured output
+   validated against a schema**, not free-form model text; an out-of-policy
+   tool/argument is rejected before execution.
+4. **Injection detection** — heuristic + classifier screening of retrieved/tool
+   content for known injection patterns, as a *tripwire* (raises risk score →
+   stricter gating), explicitly **not** a wall.
+5. **Stored-injection defense** — untrusted session data cannot auto-promote into
+   durable memory without validation ([§14.8](14-working-memory-consistency.md#148-provenance--poisoning-resistance)),
+   limiting persistent poisoning.
+6. **Anomaly detection & audit** — every tool call is audited; unusual
+   capability-use patterns alert; a compromised run is detectable after the fact.
+
+**Residual risk (stated plainly):** an injection that stays *within* an agent's
+already-granted, non-gated capabilities can still cause in-scope harm (e.g., a
+Research agent with web-read summarizing attacker-controlled text misleadingly).
+We accept and monitor this residual: we bound it with least privilege, gate all
+external side effects, and detect via audit — but we do **not** claim it is
+eliminated. Tenants handling sensitive data are advised to use **local-only
+routing** and to keep `Dangerous` tools human-gated. This honesty is the point:
+teams must design assuming injection can occur, not assuming it was prevented.
+
+### 18.2 Secrets and the egress broker
+
+**Resolves review issue M8.** A sandboxed tool that calls an external API needs a
+credential *and* network egress — naively handing both to untrusted code lets it
+exfiltrate the very secret. Resolution: **untrusted code never receives long-lived
+secrets.** An **egress broker** (a small trusted proxy) holds credentials in the
+secrets manager and makes the outbound call on the tool's behalf:
+
+- The tool asks the broker to call `POST https://api.example.com/...`; the broker
+  injects the credential, enforces the **egress allow-list** and per-tool/tenant
+  rate + cost quotas, strips/*does not return* the raw credential, and returns only
+  the response.
+- The sandbox's own egress is **default-deny**; the broker is its only path out.
+  So even a fully compromised tool cannot send the secret anywhere — it never had
+  it, and it cannot reach an unapproved host.
+- Short-lived, narrowly-scoped tokens are used where a provider supports them (OAuth
+  client-credentials, STS), minting per-call via the broker.
+
+This makes the capability model actually hold for the credential-plus-egress case,
+rather than assuming the sandbox boundary alone suffices.
 
 ### Secure-by-default posture
 

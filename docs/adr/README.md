@@ -38,6 +38,11 @@ Format follows [Michael Nygard's template](https://cognitect.com/blog/2011/11/15
 | [0018](0018-cicd-and-progressive-delivery.md) | CI/CD with progressive delivery | Accepted |
 | [0019](0019-primary-language-python.md) | Python as the primary language (typed) | Accepted |
 | [0020](0020-own-orchestration-borrow-libraries.md) | Own orchestration core, borrow narrow libraries | Accepted |
+| [0021](0021-planning-engine-strategy.md) | Planning engine: constrained generative planning (resolves OQ-6) | Accepted |
+| [0022](0022-working-memory-consistency.md) | Working-memory consistency: single-owner keys + OCC, causal reads | Accepted |
+| [0023](0023-effect-ledger-and-idempotency.md) | Effect ledger for effectively-once side effects | Accepted |
+| [0024](0024-core-contract-conventions.md) | Core contract conventions (context, streaming, errors, versioning) | Accepted |
+| [0025](0025-prompt-injection-posture-capability-boundary.md) | Prompt injection unsolved; capability enforcement is the boundary | Accepted |
 
 ## Writing a new ADR
 

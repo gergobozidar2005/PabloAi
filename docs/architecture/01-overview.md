@@ -161,8 +161,8 @@ drive design, and are revisited each phase.
 
 | Attribute | Requirement | Notes / how we meet it |
 |---|---|---|
-| **Latency** | First token ≤ 1.5 s p95 for a single-agent turn; orchestration overhead (non-model) ≤ 150 ms p95 per step | Stream early; keep the hot path free of blocking I/O; cache prompts |
-| **Throughput** | 1,000 concurrent sessions per cloud cell; horizontally scalable beyond | Stateless services + external state; see [Scalability](05-infrastructure.md#scalability-strategy) |
+| **Latency** | First token ≤ 1.5 s p95 (single-agent turn); orchestration overhead (our code, non-model, non-retrieval) ≤ 150 ms p95; retrieval ≤ 600 ms p95 (separate budget) | Budgets **derived and reconciled** in [16 — Capacity & Cost Model](16-capacity-and-cost-model.md#162-performance-budgets-reconciled--fixes-the-c5-contradiction); re-rank excluded from the 150 ms budget |
+| **Throughput** | 1,000 concurrent sessions per cloud cell; horizontally scalable beyond | Sized in [Capacity Model §16.4](16-capacity-and-cost-model.md#164-compute-sizing-workers--services); stateless services + external state |
 | **Availability** | 99.9% for the control/API plane (V1) → 99.95% (V2) | Redundant stateless services; managed HA datastores; graceful degradation |
 | **Durability** | No acknowledged workflow state is ever lost | Durable event log + transactional outbox; RPO ≈ 0 for workflow state |
 | **Scalability model** | Scale by tenant (cells) and by agent workload (workers) independently | Control plane vs. data plane split |

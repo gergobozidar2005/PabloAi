@@ -10,6 +10,12 @@ Database Strategy.
 Memory is what makes PabloAI more than a stateless chatbot. We model it as
 **tiers with explicit promotion/decay**, not one undifferentiated store.
 
+> The **concurrency and consistency** model for the hot working-memory
+> "blackboard" (how parallel steps and multiple agents read/write it safely) is a
+> separate, detailed spec: [14 — Working Memory Consistency](14-working-memory-consistency.md)
+> ([ADR-0022](../adr/0022-working-memory-consistency.md)). This section covers the
+> *tiers and lifecycle*; doc 14 covers *correctness under concurrency*.
+
 ### Memory tiers
 
 | Tier | Lifetime | Contents | Store | Access pattern |

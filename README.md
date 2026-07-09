@@ -42,7 +42,16 @@ without having to make major architectural decisions on its own.
 | 09 | [Risks & Technical Debt](docs/architecture/09-risks-and-technical-debt.md) | Risks & Mitigations, Technical Debt Strategy |
 | 10 | [Roadmap](docs/architecture/10-roadmap.md) | Roadmap (MVP→V1→V2→Future), Milestones, Implementation Order |
 | 11 | [Open Questions & Recommendations](docs/architecture/11-open-questions-and-recommendations.md) | Open Questions, Final Recommendations |
+| 12 | [Core Contracts](docs/architecture/12-core-contracts.md) | Implementation-ready interfaces, types, streaming, errors, timeouts, cancellation, versioning, conformance |
+| 13 | [Planning Engine](docs/architecture/13-planning-engine.md) | Plan/DAG representation, validation, repair, re-planning, execution lifecycle, termination |
+| 14 | [Working Memory Consistency](docs/architecture/14-working-memory-consistency.md) | Blackboard ownership, concurrency (OCC), conflict resolution, recovery, isolation |
+| 15 | [Side-Effects & Idempotency](docs/architecture/15-side-effects-idempotency.md) | Effect ledger, replay protection, per-domain effect semantics, crash recovery |
+| 16 | [Capacity & Cost Model](docs/architecture/16-capacity-and-cost-model.md) | Workload model, sizing, performance budgets, cost model with numbers |
 | — | [ADR Index](docs/adr/README.md) | Architecture Decision Records |
+
+> **Docs 12–16** and **ADRs 0021–0025** were produced by the **Architecture
+> Hardening Sprint** that closed the six P0 blockers from the
+> [Architecture Readiness Review](docs/reviews/architecture-readiness-review-v1.md).
 
 ## Reading conventions
 

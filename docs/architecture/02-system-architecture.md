@@ -88,7 +88,11 @@ flowchart TB
 ### The three fundamental contracts (the "narrow waist")
 
 These interfaces are the platform's public backbone; they change rarely and only
-under SemVer discipline.
+under SemVer discipline. The signatures below are **summaries** — the full,
+implementation-ready contracts (request/response types, streaming, error model,
+timeout/cancellation, versioning, conformance) are specified in
+[12 — Core Contracts](12-core-contracts.md)
+([ADR-0024](../adr/0024-core-contract-conventions.md)).
 
 1. **ModelProvider** — `generate(request) -> stream<token|toolcall>`,
    `capabilities() -> {context, tools, modalities, cost, latencyClass}`.
@@ -187,7 +191,7 @@ flowchart LR
 |---|---|---|---|
 | **API Gateway** | TLS termination, authN, rate limiting, request routing, API versioning | Business logic, orchestration | Stateless, N replicas |
 | **Orchestrator** | Own a goal's lifecycle; call Planner; drive execution; assemble final response; enforce human-in-the-loop gates | Long-term persistence, tool logic | Stateless |
-| **Planning Engine** | Turn a goal into a DAG of steps with deps; re-plan on failure/new info | Execute steps | Stateless (LLM-backed) |
+| **Planning Engine** | Turn a goal into a validated DAG of steps with deps; re-plan on failure/new info. Fully specified in [13 — Planning Engine](13-planning-engine.md) | Execute steps | Stateless (LLM-backed) |
 | **Workflow Engine** | Durably execute plans/long-running/scheduled workflows; checkpoints; retries; resume-after-crash | Decide *what* to plan | Stateful via datastore |
 | **Session/Conversation Service** | Multi-turn state, message history, working-memory window | Long-term memory | Stateless + Postgres |
 | **Agent Runtime** | Load an agent; run its reasoning loop; call Model Router & Tools; emit steps | Choose the model (delegates to Router) | Worker pool |
@@ -222,7 +226,11 @@ ballooning cost, infinite loops). PabloAI constrains it deliberately.
   bounded. See [ADR-0004](../adr/0004-agent-communication-model.md).
 - **Blackboard for shared context.** Agents read/write a shared, session-scoped
   **working memory** ("blackboard") rather than passing large payloads
-  peer-to-peer. This decouples producers from consumers and shrinks context.
+  peer-to-peer. This decouples producers from consumers and shrinks context. Its
+  concurrency, consistency, and conflict-resolution model (single-owner keys +
+  OCC + typed merge) is specified in
+  [14 — Working Memory Consistency](14-working-memory-consistency.md)
+  ([ADR-0022](../adr/0022-working-memory-consistency.md)).
 - **Events for coordination, not chat.** Agents emit typed lifecycle events
   (`step.started`, `tool.called`, `agent.delegated`, `result.produced`). Other
   components (Observability, Cost, Workflow) subscribe; agents do not "talk" in

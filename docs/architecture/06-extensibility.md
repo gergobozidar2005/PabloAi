@@ -1,7 +1,8 @@
 # 06 — Extensibility
 
-Covers spec sections **26–28, 31**: Plugin Architecture, Extension System, Model
-Routing Strategy, Plugin & Agent Marketplaces.
+Covers spec sections **26–28** (Plugin Architecture, Extension System, Model
+Routing Strategy) plus the **Plugin & Agent Marketplace** capability (from Core
+Capabilities; not a numbered deliverable — §31 is CI/CD, covered in doc 07).
 
 ---
 
@@ -138,7 +139,7 @@ results, refreshed as models change.
 
 ---
 
-## 31. Plugin & Agent Marketplaces
+## Plugin & Agent Marketplaces (Core Capability)
 
 The marketplaces are the long-term extensibility payoff (persona **Ravi**), and
 are deliberately **deferred to V2** to avoid overengineering — but the seams

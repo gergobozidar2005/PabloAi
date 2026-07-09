@@ -1,8 +1,9 @@
 # 07 — Reliability & Quality
 
-Covers spec sections **29–31**: Failure Recovery Strategy, Testing Strategy,
-CI/CD Recommendations. (Marketplace §31 lives in
-[Extensibility](06-extensibility.md); this document uses §29–30 plus CI/CD.)
+Covers spec sections **29–31**: Failure Recovery Strategy (§29), Testing Strategy
+(§30), CI/CD Recommendations (§31). (The Plugin/Agent Marketplace is a Core
+Capability covered in [Extensibility](06-extensibility.md), not a numbered
+deliverable.)
 
 ---
 
@@ -30,9 +31,15 @@ process restarts. Recovery is designed in, per failure class.
 
 - **Durable, resumable workflows.** The Workflow Engine persists plan + step
   state and **checkpoints** after each step. A crash resumes from the last
-  checkpoint; **steps are designed idempotent** (or guarded by idempotency keys)
-  so re-execution is safe. This is how long-running goals survive restarts
-  (FR-5).
+  checkpoint. Re-execution is made safe **not** by assuming steps are idempotent
+  (they often aren't — they send email, charge cards, write files) but by the
+  **effect ledger**: every external effect is guarded by a deterministic
+  idempotency key and a two-phase `Intended`→`Committed` protocol so a resumed
+  step either skips an already-committed effect or reconciles an ambiguous one —
+  never double-acts. Full model in
+  [15 — Side-Effects & Idempotency](15-side-effects-idempotency.md)
+  ([ADR-0023](../adr/0023-effect-ledger-and-idempotency.md)). This is how
+  long-running goals survive restarts (FR-5).
 - **Transactional outbox** so state and its events commit atomically — no lost
   work, no phantom side-effects. (See [Event Flow](02-system-architecture.md#11-event-flow).)
 - **Timeouts, retries, and circuit breakers everywhere** an external call
@@ -99,10 +106,7 @@ See [ADR-0017](../adr/0017-testing-including-ai-evals.md).
 
 ---
 
-## CI/CD Recommendations
-
-*(Spec §31 in the master list is Plugin Marketplace; the requested CI/CD guidance
-is here as it belongs with reliability & quality.)*
+## CI/CD Recommendations (§31)
 
 ### Pipeline stages (every change)
 

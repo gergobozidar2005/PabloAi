@@ -30,10 +30,12 @@ none becomes silent, reckless debt.
 - **OQ-5 — Agent interoperability standard.** How far to invest in exposing/
   consuming agents over an emerging **A2A** protocol and MCP-as-server, vs. our
   internal contract only. *Track through V1; decide at V2 (architect).*
-- **OQ-6 — Planning approach.** How much planning is LLM-driven vs. structured/
-  deterministic? Start LLM-driven with guards; measure reliability; consider
-  hybrid/constrained planners if quality is insufficient. *Empirical, during
-  M3–M4.*
+- **OQ-6 — Planning approach.** ✅ **RESOLVED** by the Architecture Hardening
+  Sprint: **constrained generative planning** (LLM generates a schema-validated
+  DAG; a deterministic engine validates/executes with bounded re-planning). See
+  [13 — Planning Engine](13-planning-engine.md) and
+  [ADR-0021](../adr/0021-planning-engine-strategy.md). (Quality tuning of the
+  planner prompt remains empirical during M3–M4, but the *approach* is decided.)
 - **OQ-7 — "Learning from interactions" scope (FR-24).** How much autonomous
   adaptation is acceptable, and with what human oversight? Bounds must be set with
   safety/trust in mind before enabling. *Decide before Future phase (architect +
