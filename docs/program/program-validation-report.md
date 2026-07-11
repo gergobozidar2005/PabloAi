@@ -1,177 +1,163 @@
-# PabloAI — Delivery Program Validation Report (v1.1)
+# PabloAI — Delivery Program Validation Report (v1.1.1)
 
-Records the Delivery Program Correction & Materialization Sprint: the six confirmed
-defects, the full 92-issue audit, and the machine-validation gate results.
-Architecture and ADRs were **not** modified.
+Records the machine-validation state of the MVP delivery program after two
+sprints: the **v1.1 Correction Sprint** (six confirmed defects) and the **v1.1.1
+Integrity Sprint** (validator hardening + recomputation). Architecture and ADRs
+were **not** modified.
 
-Reproduce every result:
+Reproduce every result from a clean environment (see
+[`tools/README.md`](../../tools/README.md)):
 
 ```
-python3 tools/program-validator.py validate     # V1–V11, exit 0 on pass
-python3 tools/program-validator.py cp            # print the computed critical path
-python3 tools/program-validator.py gen-md --check # confirm Markdown ⇄ manifest sync
+pip install -r tools/requirements.txt
+python3 tools/program-validator.py validate      # V1–V16, exit 0 on pass
+python3 tools/program-validator.py cp            # the computed critical path
+python3 tools/program-validator.py gen-md --check # Markdown ⇄ manifest sync
+python3 tools/program-validator.py stats         # computed counts (no hand-tallying)
+python3 tools/test_program_validator.py          # 12 validator self-tests
 ```
 
 ---
 
-## 1. Confirmed defects — resolutions
+## 1. Provenance of every number in this report
 
-### DEFECT-1 — circular dependency (EP-05.4 ⇄ EP-12.1) — RESOLVED
-Split the former capability-token issue into two, separating primitives from
-integration:
-- **EP-05.4** — capability-token **library** (mint/verify), **no** tool-runtime
-  dependency. Deps: EP-05.2.
-- **EP-05.6** — end-to-end enforcement + adversarial test. Deps: EP-05.4, EP-12.1.
-- **EP-12.1** (tool runtime) now depends on EP-05.4 (the library) only.
+All counts below are **computed** by `program-validator.py stats` / `validate`, not
+hand-maintained (this itself was DEFECT-2 of the Integrity Sprint):
 
-Chain is now `EP-05.2 → EP-05.4 → EP-12.1 → EP-05.6` — acyclic. Verifier V4
-(Kahn topological sort) reports **0 cycles**.
-
-### DEFECT-2 — M1 exit-criterion mismatch — RESOLVED
-The frozen M1 gate requires "one goal end-to-end **through one agent**." v1.0
-placed the Agent Runtime in M2 and demoed an "agent-less turn." Correction:
-- **EP-10.1** minimal agent runtime → **M1**.
-- **EP-10.2** Assistant agent v0 (a real, tool-less `Agent`) → **M1**, and a
-  declared **M1 gate issue**.
-- **EP-09.5** orchestrator now *dispatches to the agent runtime*, not a bare model
-  call.
-- Tool-calling loop (**EP-10.3**), Research (**EP-10.4**), Coding (**EP-10.5**),
-  agent conformance (**EP-10.6**) remain M3; worker pool (**EP-10.7**) M2.
-
-The frozen criterion is unchanged; the M1 path `POST /v1/goals → orchestrator →
-Assistant agent → router → provider`, SSE-streamed/traced/cost-recorded, is now
-literally reachable. Verifier V6 confirms EP-10.2 exists and sits in M1.
-
-### DEFECT-3 — implementation-order claim — RESOLVED (documented refinement)
-v1.0 claimed §37 "verbatim" while moving Data/Tenancy earlier. This was a false
-*claim*, not a bad order: Roadmap §37's own **rule 5** ("persistence/tenancy before
-user data") *requires* EP-04 before any persisted user data. The program now states
-it is a **delivery-level refinement** of §37, honoring all §37 *rules* while
-refining the linear numbering, with an explicit deviation table
-([engineering-program.md §6](engineering-program.md#defect-3--implementation-order-is-a-documented-refinement-not-verbatim)).
-No architecture changed.
-
-### DEFECT-4 — M0 bootstrap acceptance criteria — RESOLVED
-EP-01.3 required `/v1/healthz` and an Ollama *generation* before the gateway or a
-provider existed. Split by layer, each achievable from its own declared deps:
-- **EP-01.3** — infrastructure only: `pg_isready` + pgvector extension query,
-  Redis PING, blob mount, **Ollama direct `/api/tags` smoke test (no app code)**.
-- **EP-06.2** — application `/v1/healthz` + `/v1/readyz` (deps: auth).
-- **EP-07.3** — first real Ollama **generation** through `ModelProvider`
-  conformance (deps: EP-02.6, EP-01.3).
-
-Verifier V5 confirms no criterion depends on an unbuilt component.
-
-### DEFECT-5 — delivery profile mismatch — RESOLVED
-Added **Delivery Profile A — Solo + AI (primary)**
-([engineering-program.md §9](engineering-program.md#9-delivery-profile-a--solo--ai-primary)):
-WIP=1, max 1 in review, role responsibilities (Owner / Opus architecture review /
-Fable TPM / Sonnet 5 implementation / independent AI review), escalation rules,
-architecture-change rules, task-session sizing (L needs a session plan, XL banned),
-milestone planning **without calendar promises**, and mandatory checkpoints after
-M0/M1/M2/M3. The 4–5-engineer estimate is retained as **Profile B (secondary)**.
-
-### DEFECT-6 — issues not machine-readable — RESOLVED
-Created **`docs/program/mvp-issues.yaml`** — the canonical manifest. Every issue
-carries: `id, title, body, epic, milestone, priority, size, risk, critical_path,
-labels, spec_anchors, dependencies, acceptance_criteria, testing_requirements,
-documentation_requirements, definition_of_done`. The Markdown breakdown is now
-**generated** from it (validator `gen-md`) and byte-checked for sync (gate V11), so
-the two can never disagree.
+```
+$ python3 tools/program-validator.py stats
+issues:          92
+per_milestone:   M0=20 M1=31 M2=16 M3=25
+per_size:        L=7 M=61 S=24
+invariant:       8
+critical_path:   21
+```
 
 ---
 
-## 2. Full-program audit (all 92 issues)
+## 2. Integrity Sprint (v1.1.1) — corrections
 
-Performed by `tools/program-validator.py` (delivery tooling, not product code):
-
-| Check | Gate | Result |
+| # | Correction | Evidence |
 |---|---|---|
-| Required fields present on every issue | V1 | PASS |
-| Duplicate issue IDs | V2 | **0** |
-| ID format + epic-prefix match | V2 | PASS |
-| Every dependency points to a real issue; no self-deps | V3 | **0 missing** |
-| Dependency cycles (Kahn) | V4 | **0** |
-| No dependency on a later milestone (else justified exception) | V5 | **0 violations**, 0 exceptions needed |
-| Gate issues exist and sit in their milestone (⇒ every exit reachable) | V6 | PASS |
-| Size ∈ {XS,S,M,L}; **XL banned**; risk/priority/milestone valid | V7 | PASS |
-| ≥1 testable AC, ≥1 spec anchor, non-empty body, mvp+epic labels | V8 | PASS |
-| Every spec-anchor file path exists in the repo | V9 | PASS |
-| Critical-path flags == computed set | V10 | PASS |
-| Markdown breakdown byte-identical to generated | V11 | PASS |
+| **I-1 Spec-anchor fragments** | Validator V11 now generates **GitHub-compatible heading slugs** (lowercase, punctuation-strip, spaces→hyphens, duplicate `-1/-2` suffixing) and checks each anchor's `#fragment` against the target file's real headings. Fixed 6 broken anchors (EP-02.4/10.1/10.2/10.3 → `#128-contract-3--agent---memorystore-eventbus`; EP-15.3/15.4 → `#236-acceptance-thresholds-concrete-defaults`). | `test_github_slug_known_headings`, V11 |
+| **I-2 Report count from data** | Invariant count is now **computed** (`stats` → 8), not prose. The old report said "9"; the manifest has **8** (`EP-04.3, 04.4, 04.6, 05.3, 05.6, 10.5, 14.2, 15.5`). | `stats` |
+| **I-3 Milestone-exit model** | New **V8**: one synthetic exit node per milestone depends on its terminal issues; every issue must be **reachable from a milestone entry** and **reach a milestone exit** (be in an exit's transitive dependency closure) or be listed in `non_gating_issues` with a reason. CP is now computed against these exits (§4). | V8, `test_issue_not_connected_to_exit` |
+| **I-4 Size-weight SSOT** | `size_weights_days` in the manifest is canonical; **V14** fails if the validator's internal default disagrees — no silent drift. | V14, `test_size_weight_drift` |
+| **I-5 Stronger schema** | V1/V2 now check top-level + issue field **types**, non-empty `testing_requirements`/`documentation_requirements`/`definition_of_done`, duplicate dependency ids, duplicate labels. V7 checks gate/exit milestone keys ∈ `milestone_order` and gate-issue duplication. V15 flags accidental empty MVP epics (vs declared `future_epics`). | V1,V2,V7,V15 |
+| **I-6 Freeze-claim accuracy** | Report now separates machine-validated / manually-reviewed / git-diff evidence (§6) and no longer calls "zero frozen-editing issues" *validator-enforceable*. | §6 |
+| **I-7 Reproducible tooling** | Added `tools/requirements.txt` (PyYAML only; no app runtime deps) and `tools/README.md` (clean-env commands). | files |
+| **I-8 Validator tests** | Added `tools/test_program_validator.py`: 12 tests incl. the 8 required negative fixtures (missing dep, cycle, missing file, invalid fragment, issue-not-connected-to-exit, duplicate deps, size-weight drift, Markdown drift). | 12/12 pass |
+
+---
+
+## 3. Correction Sprint (v1.1) — the six confirmed defects (recap)
+
+- **DEFECT-1** circular dep EP-05.4⇄EP-12.1 → split into **EP-05.4** (capability-token
+  library) + **EP-05.6** (end-to-end enforcement). Acyclic (V5).
+- **DEFECT-2** M1 exit mismatch → **EP-10.1** minimal runtime + **EP-10.2** Assistant
+  agent v0 in **M1** (an M1 gate); tool loop/Research/Coding remain M3.
+- **DEFECT-3** order claim → documented delivery-level refinement of Roadmap §37
+  (honors rule 5), no longer "verbatim".
+- **DEFECT-4** M0 bootstrap AC → split infra health / Ollama smoke / app health
+  endpoint (EP-06.2) / provider conformance (EP-07.3); each AC achievable from its
+  own deps.
+- **DEFECT-5** delivery profile → primary **Solo + AI** profile (WIP=1, roles,
+  escalation, session sizing, no calendar promises, M0–M3 checkpoints).
+- **DEFECT-6** machine-readability → canonical `mvp-issues.yaml`; Markdown generated
+  and byte-checked (V13).
+
+---
+
+## 4. Critical-path definition & computed count (recomputed)
+
+**Definition (exact):** build one synthetic exit node per milestone depending on
+that milestone's *terminal* issues (in-milestone sinks, minus `non_gating`, or an
+explicit `milestone_exit_dependencies` override); weight each issue by
+`size_weights_days[size]`; the **critical path is the union, over every
+milestone-exit node, of all issues on a maximum-weight dependency path terminating
+at that node**.
+
+**Computed count: 21 of 92** (was 45 under the previous gate-issue anchoring — the
+value was recomputed, not preserved). Longest pole ≈ 34.5 ideal-days ends at the
+M3 exit through the planning-engine tail. `validate` V12 fails if the manifest's
+`critical_path` flags drift from this computation.
+
+---
+
+## 5. Full validation gate results (V1–V16)
 
 ```
 $ python3 tools/program-validator.py validate
 issues: 92  per-milestone: M0=20 M1=31 M2=16 M3=25
-critical-path (computed): 45
-RESULT: PASS (V1–V11 all green)
+critical-path (computed): 21
+RESULT: PASS (V1–V16 all green)
 ```
 
-Additional audited properties (from the prompt's checklist):
-- **No issue silently introduces architecture** — every issue's `spec_anchors`
-  resolve to an existing frozen doc/ADR (V9); reviewer confirmed each AC restates
-  spec behaviour, not new design. The two "scaffolding" issues (EP-10.2 Assistant
-  agent, EP-12.4 minimal ledger) are explicitly required by frozen gates/conformance,
-  not new decisions.
-- **No XL / over-broad issues** — V7 bans XL; the seven `L` items (EP-02.5, EP-02.6,
-  EP-07.4, EP-08.3, EP-09.2, EP-10.5, EP-11.5) each carry a session-plan requirement
-  under Profile A §9.
-- **Cross-cutting in the DoD** — observability, evals, cost, and the four invariants
-  are DoD items 3–5, not optional issues.
-- **Security invariants mandatory** — 9 issues carry the `invariant` label with a
-  required security-review DoD item (EP-04.3/4/6, EP-05.3/6, EP-10.5, EP-14.2,
-  EP-15.5).
-
----
-
-## 3. Issue IDs added / split / renamed
-
-| Change | From | To | Cause |
-|---|---|---|---|
-| Split | EP-05.4 (capability tokens, cyclic) | EP-05.4 (library) + **EP-05.6** (enforcement) | DEFECT-1 |
-| Added | — | **EP-10.2** (Assistant agent v0) | DEFECT-2 (real M1 agent) |
-| Split | EP-10.1 (runtime, M2, incl. tools) | EP-10.1 (minimal runtime, M1) + **EP-10.3** (tool loop, M3) | DEFECT-2 |
-| Renumbered | old EP-10.2/3/4/5 | EP-10.4 Research, EP-10.5 Coding, EP-10.6 conformance, EP-10.7 worker pool | consequence of the split |
-
-Net issue count: **89 → 92** (+3). Counts are computed by the validator, never
-hand-tallied.
-
----
-
-## 4. Validation gates (sprint completion criteria)
-
-| Gate | Required | Actual |
+| Gate | Checks | Result |
 |---|---|---|
-| Missing dependency count | 0 | **0** |
-| Duplicate issue ID count | 0 | **0** |
-| Dependency cycle count | 0 | **0** |
-| Invalid milestone-dependency count | 0 or justified | **0** |
-| M1 includes a real Agent end-to-end path | yes | **yes** (EP-10.1+10.2 in M1, gate issue) |
-| Every milestone has a reachable exit path | yes | **yes** (V6) |
-| Every issue in the machine-readable manifest | yes | **yes** (92/92) |
-| Markdown ⇄ manifest counts match | yes | **yes** (V11 byte-identical) |
-| Critical-path count recalculated | yes | **45** (computed) |
-| Architecture docs & ADRs unchanged | yes | **yes** (`git status docs/architecture docs/adr` empty) |
-| Git diff contains no application production code | yes | **yes** (only docs/ + tools/ + README) |
-| No GitHub issues created yet | yes | **yes** |
+| V1 | top-level + issue fields present with correct container types | PASS |
+| V2 | issue field types; non-empty testing/docs/DoD; no dup deps/labels | PASS |
+| V3 | unique IDs; ID format; epic-prefix; known epic | PASS (0 dups) |
+| V4 | deps reference real issues; no self-dep | PASS (0 missing) |
+| V5 | dependency cycles (Kahn) | **0** |
+| V6 | no later-milestone dependency (else justified) | **0** (0 exceptions) |
+| V7 | gate/exit keys ∈ milestone_order; no dup gate/exit ids; membership | PASS |
+| V8 | milestone-exit reachability + coverage; non_gating discipline | PASS |
+| V9 | size ∈ {XS,S,M,L} (XL banned); risk/priority/milestone valid | PASS |
+| V10 | ≥1 AC, ≥1 spec anchor, non-empty body, mvp+epic labels | PASS |
+| V11 | spec-anchor **file _and_ `#fragment` (slug)** resolve | PASS |
+| V12 | critical_path flags == computed set | PASS |
+| V13 | Markdown breakdown byte-identical to generated | PASS |
+| V14 | size-weight single source of truth (no code/manifest drift) | PASS |
+| V15 | no accidental empty MVP epic (vs declared future_epics) | PASS |
+| V16 | non_gating reasons non-empty and reference real issues | PASS |
+
+Validator self-tests: **12/12 pass** (`python3 tools/test_program_validator.py`).
 
 ---
 
-## 5. Remaining delivery risks
+## 6. Property provenance — what is proven vs reviewed vs evidenced (DEFECT I-6)
 
-Carried into [engineering-program.md §12](engineering-program.md#12-program-level-delivery-risks-not-architecture):
-critical-path novel components (assemblers/blackboard/router/runtime) are the main
-schedule risk (spike-first mitigates); Solo+AI context loss between sessions
-(mitigated by self-contained issues + manifest-as-truth); freeze erosion under
-pressure (mitigated by `frozen-element` gate + escalation rule 2 + zero
-frozen-editing issues). None are architectural.
+Honest separation of how each claimed property is established:
+
+### Machine-validated (by `program-validator.py`, reproducible)
+Graph acyclicity; no missing/duplicate/later-milestone deps; milestone-exit
+reachability & coverage; every issue has testable AC + a spec anchor whose file and
+heading-fragment resolve; XL banned; size-weight SSOT; computed CP flags; Markdown⇄
+manifest byte-sync; no accidental empty epics. **These cannot silently regress** —
+CI runs `validate` + `gen-md --check` + the self-tests.
+
+### Manually reviewed (human/TPM judgement, NOT machine-proven)
+- That each issue's acceptance criteria **restate frozen-spec behaviour rather than
+  introduce new architecture**. The validator proves the anchor *resolves*; it does
+  **not** prove the issue faithfully implements only that spec. This is a reviewer
+  assertion.
+- That the two scaffolding issues (EP-10.2 Assistant agent, EP-12.4 minimal effect
+  ledger) are demanded by frozen gates/conformance, not new decisions.
+- That no issue's *intent* edits a frozen element. There is **no machine rule** that
+  proves an arbitrary issue won't touch `docs/architecture` or `docs/adr` — the
+  guardrails are process (the `frozen-element` label + §27.6 change-approval + the
+  DoD), not a validator check. The earlier phrase calling this
+  "validator-enforceable" was inaccurate and has been removed.
+
+### Git-diff evidence (this sprint)
+- `docs/architecture/` and `docs/adr/` are **untouched** — established by
+  `git status`/`git diff`, not by the validator (see §7 of the final response).
 
 ---
 
-## 6. Final status
+## 7. Remaining delivery risks
+Unchanged from v1.1 and non-architectural: novel critical-path components
+(assemblers, blackboard, router, runtime) are the main schedule risk (spike-first);
+Solo+AI cross-session context loss (self-contained issues + manifest-as-truth);
+freeze erosion under pressure (process guardrails per §6, not a validator rule).
 
-**M0 is fully validated and ready for GitHub issue creation** (20 issues, all
-gates green, all dependencies internal to M0 or none). M1–M3 remain validated in
-the manifest and are created progressively after each milestone checkpoint (§11).
+---
+
+## 8. Final status
+
+M0 is fully validated (20 issues, all internal deps, every gate green) and the whole
+92-issue manifest passes V1–V16 with 12/12 validator self-tests. No GitHub issues,
+milestones, labels, or Projects were created.
 
 ### READY FOR M0 ISSUE CREATION

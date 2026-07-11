@@ -14,7 +14,8 @@ Companion to the [Engineering Program](engineering-program.md). **92 issues acro
 
 Sizes: XS ≤½d · S 1d · M 2–3d · L 1wk (L requires a session plan under the
 Solo + AI profile; XL is banned by the validator). `CP` = computed critical
-path. Every issue inherits the global
+path (union of maximum-weight chains into each milestone-exit node). Every
+issue inherits the global
 [DoR/DoD](engineering-program.md#7-definition-of-ready-dor).
 
 ---
@@ -35,7 +36,7 @@ Deps: EP-01.1
 - A missing or invalid key aborts startup with a precise error naming the key.
 - Local profile boots with documented defaults and zero cloud keys.
 
-**EP-01.3 — Local compose stack — infrastructure bring-up** `[M] [M0] [CP]`
+**EP-01.3 — Local compose stack — infrastructure bring-up** `[M] [M0]`
 Spec: docs/architecture/25-developer-experience.md#252-local-development · docs/adr/0010-local-first-and-cloud-parity.md
 Deps: EP-01.1
 **AC:**
@@ -44,7 +45,7 @@ Deps: EP-01.1
 - Ollama answers a direct API smoke test (curl /api/tags lists at least one pulled model) with no application code involved.
 - Zero cloud keys required; documented one-command teardown/reset.
 
-**EP-01.4 — CI pipeline v0 (lint, typecheck, unit, secret-scan, SAST, SBOM)** `[M] [M0] [CP]`
+**EP-01.4 — CI pipeline v0 (lint, typecheck, unit, secret-scan, SAST, SBOM)** `[M] [M0]`
 Spec: docs/architecture/07-reliability-and-quality.md#cicd-recommendations-31 · docs/architecture/26-security-completion.md#267-secure-sdlc
 Deps: EP-01.1
 **AC:**
@@ -52,7 +53,7 @@ Deps: EP-01.1
 - A seeded secret and a seeded lint error each block merge.
 - SBOM artifact attached to every build.
 
-**EP-01.5 — Seed script (dev tenant, user, API key, sample data)** `[S] [M0] [CP]`
+**EP-01.5 — Seed script (dev tenant, user, API key, sample data)** `[S] [M0]`
 Spec: docs/architecture/25-developer-experience.md#252-local-development
 Deps: EP-04.2
 **AC:**
@@ -93,7 +94,7 @@ Deps: EP-02.1
 - A stub tool implements the interface with schema-validated args.
 
 **EP-02.4 — Agent, MemoryStore and EventBus interfaces** `[S] [M0] [CP]`
-Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus
+Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent---memorystore-eventbus
 Deps: EP-02.1
 **AC:**
 - Three interfaces and their types match section 12.8.
@@ -124,20 +125,20 @@ Deps: EP-02.2, EP-02.3, EP-02.4
 
 ## EP-03 — Event Spine (M0–M1)
 
-**EP-03.1 — Event envelope plus schema registry v0 with CI compatibility check** `[M] [M0] [CP]`
+**EP-03.1 — Event envelope plus schema registry v0 with CI compatibility check** `[M] [M0]`
 Spec: docs/architecture/19-event-catalog.md#191-envelope-every-event · docs/adr/0028-event-schema-and-evolution.md
 Deps: EP-02.1
 **AC:**
 - Envelope fields match section 19.1 exactly.
 - CI fails a PR that breaks an existing event schema or emits an unowned type.
 
-**EP-03.2 — In-process EventBus implementation** `[M] [M0] [CP]`
+**EP-03.2 — In-process EventBus implementation** `[M] [M0]`
 Spec: docs/adr/0003-event-bus-as-the-integration-spine.md · docs/architecture/12-core-contracts.md#1210-conformance-requirements
 Deps: EP-02.4, EP-03.1
 **AC:**
 - Passes the bus conformance suite (at-least-once, per-key order, dedupe-observable, DLQ after 5 nacks).
 
-**EP-03.3 — Transactional outbox: table, write helper, relay** `[M] [M0] [CP]`
+**EP-03.3 — Transactional outbox: table, write helper, relay** `[M] [M0]`
 Spec: docs/architecture/19-event-catalog.md#196-delivery-guarantees · docs/architecture/17-data-architecture.md#173-core-schema-specification-ddl
 Deps: EP-04.2, EP-03.1
 **AC:**
@@ -161,21 +162,21 @@ Deps: EP-03.2
 
 ## EP-04 — Data & Tenancy (M0–M1)
 
-**EP-04.1 — Migration framework plus expand-migrate-contract convention** `[S] [M0] [CP]`
+**EP-04.1 — Migration framework plus expand-migrate-contract convention** `[S] [M0]`
 Spec: docs/architecture/17-data-architecture.md#1711-migration-strategy
 Deps: EP-01.3
 **AC:**
 - Migrations run idempotently on deploy; CI applies them to a fresh DB.
 - Convention documented in /migrations README.
 
-**EP-04.2 — Core schema migrations (tenant through budget per section 17.3)** `[M] [M0] [CP]`
+**EP-04.2 — Core schema migrations (tenant through budget per section 17.3)** `[M] [M0]`
 Spec: docs/architecture/17-data-architecture.md#173-core-schema-specification-ddl · docs/adr/0026-data-model-and-tenancy-conventions.md
 Deps: EP-04.1
 **AC:**
 - All listed tables exist and match the section 17.3 DDL (types, keys, constraints).
 - Prefixed ULID generation implemented for every table PK.
 
-**EP-04.3 — Row-level security plus SET LOCAL tenant pattern** `[M] [M0] [CP]`
+**EP-04.3 — Row-level security plus SET LOCAL tenant pattern** `[M] [M0]`
 Spec: docs/architecture/17-data-architecture.md#174-multi-tenancy-strategy-closes-review-m4--rls--pooling
 Deps: EP-04.2
 **AC:**
@@ -183,7 +184,7 @@ Deps: EP-04.2
 - Cross-tenant probe fails closed under PgBouncer transaction pooling.
 - A session-level SET is rejected by lint/review checklist.
 
-**EP-04.4 — Repository layer with tenant-scope guard** `[M] [M0] [CP]`
+**EP-04.4 — Repository layer with tenant-scope guard** `[M] [M0]`
 Spec: docs/architecture/17-data-architecture.md#174-multi-tenancy-strategy-closes-review-m4--rls--pooling
 Deps: EP-04.3
 **AC:**
@@ -207,14 +208,14 @@ Deps: EP-04.3, EP-04.4
 
 ## EP-05 — IAM & Authorization (M1–M3)
 
-**EP-05.1 — Tenant/user provisioning plus hashed scoped API keys** `[M] [M1] [CP]`
+**EP-05.1 — Tenant/user provisioning plus hashed scoped API keys** `[M] [M1]`
 Spec: docs/architecture/04-apis-and-security.md#17-authentication--authorization
 Deps: EP-04.2
 **AC:**
 - Create/disable tenant and user works end to end.
 - API keys are hashed at rest, scoped, revocable; raw key shown once.
 
-**EP-05.2 — JWT issuance/validation, session records, revocation** `[M] [M1] [CP]`
+**EP-05.2 — JWT issuance/validation, session records, revocation** `[M] [M1]`
 Spec: docs/architecture/04-apis-and-security.md#17-authentication--authorization
 Deps: EP-05.1
 **AC:**
@@ -228,7 +229,7 @@ Deps: EP-05.2, EP-06.2
 - All four roles enforced; missing scope yields 403 PERMISSION_DENIED.
 - Negative tests cover every MVP endpoint.
 
-**EP-05.4 — Capability-token library (mint/verify primitives)** `[M] [M3] [CP]`
+**EP-05.4 — Capability-token library (mint/verify primitives)** `[M] [M3]`
 Spec: docs/adr/0009-authz-rbac-plus-capability-tokens.md · docs/architecture/12-core-contracts.md#121-notation--shared-conventions
 Deps: EP-05.2
 **AC:**
@@ -243,7 +244,7 @@ Deps: EP-05.3
 - Policy decisions centralized (no scattered conditionals — enforced by review checklist).
 - Every allow/deny emits an audit event.
 
-**EP-05.6 — End-to-end capability enforcement plus adversarial test** `[M] [M3] [CP]`
+**EP-05.6 — End-to-end capability enforcement plus adversarial test** `[M] [M3]`
 Spec: docs/adr/0009-authz-rbac-plus-capability-tokens.md · docs/adr/0025-prompt-injection-posture-capability-boundary.md
 Deps: EP-05.4, EP-12.1
 **AC:**
@@ -261,7 +262,7 @@ Deps: EP-02.1
 - MVP endpoints specified per section 18.3 subset.
 - SDK stubs generate cleanly; CI diff-check wired.
 
-**EP-06.2 — Gateway: routing, authN, healthz/readyz, RFC 9457 errors** `[M] [M1] [CP]`
+**EP-06.2 — Gateway: routing, authN, healthz/readyz, RFC 9457 errors** `[M] [M1]`
 Spec: docs/architecture/18-api-specification.md#187-error-taxonomy--http-closes-review-m2-error-gap
 Deps: EP-05.2
 **AC:**
@@ -335,7 +336,7 @@ Deps: EP-07.1
 - Filtering and weighted scoring behave per section 28 on a test capability matrix.
 - All four routing modes function; routed_reason emitted per call.
 
-**EP-07.5 — Failover, circuit breakers, retry budgets** `[M] [M2] [CP]`
+**EP-07.5 — Failover, circuit breakers, retry budgets** `[M] [M2]`
 Spec: docs/architecture/07-reliability-and-quality.md#29-failure-recovery-strategy · docs/architecture/12-core-contracts.md#124-timeout-behaviour-shared
 Deps: EP-07.4, EP-07.2, EP-07.3
 **AC:**
@@ -461,34 +462,34 @@ Deps: EP-09.2, EP-03.3
 ## EP-10 — Agent Runtime & First Agents (M1–M3)
 
 **EP-10.1 — Agent runtime core (minimal single-agent execution)** `[M] [M1] [CP]`
-Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus · docs/architecture/10-roadmap.md#36-milestones-definition-of-done-gates
+Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent---memorystore-eventbus · docs/architecture/10-roadmap.md#36-milestones-definition-of-done-gates
 Deps: EP-07.4, EP-08.2, EP-09.2
 **AC:**
 - Runs an Agent implementation against the contract with a streamed AgentEvent sequence and exactly one terminal event.
 - Deadline, cancel and budget from RequestContext are enforced.
 
-**EP-10.2 — Assistant agent v0 (real Agent for the M1 slice)** `[S] [M1] [CP]`
-Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus · docs/architecture/10-roadmap.md#36-milestones-definition-of-done-gates
+**EP-10.2 — Assistant agent v0 (real Agent for the M1 slice)** `[S] [M1]`
+Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent---memorystore-eventbus · docs/architecture/10-roadmap.md#36-milestones-definition-of-done-gates
 Deps: EP-10.1
 **AC:**
 - A goal submitted via POST /v1/goals streams a real answer produced by this agent through the runtime, router and provider.
 - Passes basic agent conformance (descriptor validity, event shape, memoryScope).
 
 **EP-10.3 — Agent runtime: tool-calling loop plus delegation events** `[M] [M3] [CP]`
-Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus · docs/architecture/02-system-architecture.md#10-agent-communication-model
+Spec: docs/architecture/12-core-contracts.md#128-contract-3--agent---memorystore-eventbus · docs/architecture/02-system-architecture.md#10-agent-communication-model
 Deps: EP-10.1, EP-12.1, EP-08.3
 **AC:**
 - A model tool-call request round-trips through the tool runtime and back into context.
 - Delegation events are emitted and depth-limited.
 
-**EP-10.4 — Research agent v0** `[M] [M3] [CP]`
+**EP-10.4 — Research agent v0** `[M] [M3]`
 Spec: docs/architecture/01-overview.md#3-functional-requirements · docs/architecture/01-overview.md#6-user-journeys
 Deps: EP-10.3, EP-12.2
 **AC:**
 - Completes the J1 benchmark set (search, fetch, synthesize with sources) within budget.
 - Passes agent conformance.
 
-**EP-10.5 — Coding agent v0 (workspace read/edit plus guarded exec)** `[L] [M3] [CP]`
+**EP-10.5 — Coding agent v0 (workspace read/edit plus guarded exec)** `[L] [M3]`
 Spec: docs/architecture/01-overview.md#3-functional-requirements · docs/adr/0011-sandboxed-untrusted-execution.md
 Deps: EP-10.3, EP-12.2
 **AC:**
@@ -545,7 +546,7 @@ Deps: EP-11.3, EP-10.3, EP-10.7
 - Ready steps run in parallel within caps; step retries honor maxAttempts plus backoff inside the step timeout.
 - Every transition checkpointed via the outbox and emitted as an event.
 
-**EP-11.6 — Bounded incremental re-planning** `[M] [M3]`
+**EP-11.6 — Bounded incremental re-planning** `[M] [M3] [CP]`
 Spec: docs/architecture/13-planning-engine.md#136-partial-failure-handling--re-planning
 Deps: EP-11.5
 **AC:**
@@ -563,7 +564,7 @@ Deps: EP-11.5, EP-06.4
 
 ## EP-12 — Tools, MCP & Effect Ledger (minimal) (M3)
 
-**EP-12.1 — Tool runtime: schema validation plus scope check pre-dispatch** `[M] [M3] [CP]`
+**EP-12.1 — Tool runtime: schema validation plus scope check pre-dispatch** `[M] [M3]`
 Spec: docs/architecture/12-core-contracts.md#127-contract-2--tool
 Deps: EP-02.6, EP-05.4
 **AC:**
@@ -593,7 +594,7 @@ Deps: EP-04.2, EP-12.1
 - Committed lookup returns the stored result without re-invoking.
 - Kill-between-phases test yields exactly one external effect or an escalation.
 
-**EP-12.5 — Agent-as-tool wrapper with depth/budget guards** `[M] [M3] [CP]`
+**EP-12.5 — Agent-as-tool wrapper with depth/budget guards** `[M] [M3]`
 Spec: docs/architecture/12-core-contracts.md#127-contract-2--tool · docs/architecture/02-system-architecture.md#10-agent-communication-model
 Deps: EP-12.1, EP-10.1
 **AC:**
@@ -610,7 +611,7 @@ Deps: EP-12.4
 
 ## EP-13 — Cost & Metering (M1–M3)
 
-**EP-13.1 — cost.recorded consumer to cost_record plus rollups** `[M] [M1] [CP]`
+**EP-13.1 — cost.recorded consumer to cost_record plus rollups** `[M] [M1]`
 Spec: docs/architecture/24-cost-governance.md#241-measurement-the-substrate
 Deps: EP-03.2, EP-04.2
 **AC:**
@@ -641,7 +642,7 @@ Deps: EP-13.1, EP-14.3
 
 ## EP-14 — Observability (M1–M2)
 
-**EP-14.1 — OTel tracing end-to-end (gateway to provider)** `[M] [M1] [CP]`
+**EP-14.1 — OTel tracing end-to-end (gateway to provider)** `[M] [M1]`
 Spec: docs/architecture/05-infrastructure.md#observability · docs/adr/0013-otel-observability-stack.md
 Deps: EP-06.2
 **AC:**
@@ -662,7 +663,7 @@ Deps: EP-14.1
 - RED and domain metrics (tokens, cost, cache, queue depth) exported.
 - Dashboard shows first-token p95 and orchestration-overhead p95 against their budgets.
 
-**EP-14.4 — Synthetic probe (canned goal, per minute)** `[S] [M2]`
+**EP-14.4 — Synthetic probe (canned goal, per minute)** `[S] [M2] [CP]`
 Spec: docs/architecture/22-operational-readiness.md#225-monitoring--alert-thresholds-concrete
 Deps: EP-06.3, EP-06.4
 **AC:**
@@ -678,28 +679,28 @@ Deps: EP-08.1, EP-07.8
 
 ## EP-15 — Evals & Quality Gates (M2–M3)
 
-**EP-15.1 — Record/replay provider harness** `[M] [M2] [CP]`
+**EP-15.1 — Record/replay provider harness** `[M] [M2]`
 Spec: docs/adr/0017-testing-including-ai-evals.md · docs/architecture/23-evaluation-framework.md#237-ci-quality-gates--release-gates
 Deps: EP-07.1
 **AC:**
 - All suites run against recordings deterministically at zero provider cost.
 - A flag switches to live; recording refresh documented.
 
-**EP-15.2 — Golden sets v0 (planner validity, routing tiering, agent task-success)** `[M] [M2] [CP]`
+**EP-15.2 — Golden sets v0 (planner validity, routing tiering, agent task-success)** `[M] [M2]`
 Spec: docs/architecture/23-evaluation-framework.md#232-golden-datasets
 Deps: EP-15.1
 **AC:**
 - Three datasets in /evals with rubrics; per-PR run under 5 minutes.
 
-**EP-15.3 — CI eval gate with section 23.6 thresholds** `[M] [M2] [CP]`
-Spec: docs/architecture/23-evaluation-framework.md#236-acceptance-thresholds-concrete
+**EP-15.3 — CI eval gate with section 23.6 thresholds** `[M] [M2]`
+Spec: docs/architecture/23-evaluation-framework.md#236-acceptance-thresholds-concrete-defaults
 Deps: EP-15.2
 **AC:**
 - A seeded quality regression (broken planner prompt) blocks merge.
 - Threshold lowering requires an explicit reviewed change.
 
 **EP-15.4 — Cost-regression gate on benchmark goals** `[S] [M3]`
-Spec: docs/architecture/24-cost-governance.md#244-alerts · docs/architecture/23-evaluation-framework.md#236-acceptance-thresholds-concrete
+Spec: docs/architecture/24-cost-governance.md#244-alerts · docs/architecture/23-evaluation-framework.md#236-acceptance-thresholds-concrete-defaults
 Deps: EP-15.3, EP-13.1
 **AC:**
 - A change inflating benchmark-goal tokens over 10 percent fails CI.
@@ -741,7 +742,7 @@ Deps: EP-15.2, EP-07.4
 | EP-15 Evals & Quality Gates | – | – | 3 | 3 | 6 |
 | **Total** | **20** | **31** | **16** | **25** | **92** |
 
-Critical-path issues: **45 of 92** — computed from the corrected
-dependency graph by `tools/program-validator.py cp` (union of maximum-weight
-chains ending at each milestone's gate issues). Counts in this file are
-generated, never hand-edited.
+Critical-path issues: **21 of 92** — computed by
+`tools/program-validator.py cp` as the union of maximum-weight dependency
+chains terminating at each milestone-exit node. Counts here are generated,
+never hand-edited.

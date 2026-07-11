@@ -1,0 +1,3 @@
+# Delivery-program tooling dependencies (NOT PabloAI application runtime deps).
+# Used only by tools/program-validator.py and tools/test_program_validator.py.
+PyYAML>=6,<7

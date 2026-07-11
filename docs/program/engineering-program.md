@@ -31,11 +31,17 @@ resolved, the full 92-issue graph machine-validated. See the
 | [`../../tools/program-validator.py`](../../tools/program-validator.py) | Delivery tooling (not product code): validates the graph, computes the critical path, regenerates the Markdown |
 
 Change workflow: edit the YAML → `python3 tools/program-validator.py cp --write`
-→ `gen-md` → `validate` (must PASS V1–V11) → commit. The validator enforces:
-unique IDs, no missing dependencies, **no cycles**, no later-milestone
-dependencies, valid gate issues, size limits (XL banned), testable-AC presence,
-spec anchors that resolve, computed critical-path flags, and byte-exact
-Markdown/manifest sync — so counts can never drift again.
+→ `gen-md` → `validate` (must PASS **V1–V16**) → commit. The validator enforces:
+manifest + issue field **types**, unique IDs, no missing dependencies, **no
+cycles**, no later-milestone dependencies, valid gate/exit issues, the
+**milestone-exit reachability/coverage model**, size limits (XL banned),
+non-empty testing/documentation/definition-of-done, no duplicate deps/labels,
+spec anchors whose **file _and_ `#fragment` resolve** (GitHub-compatible heading
+slugs), **size-weight single-source-of-truth**, no accidental empty epics,
+computed critical-path flags, and byte-exact Markdown/manifest sync — so counts
+and fragments can never drift again. Clean-environment commands and the
+fixture-based validator self-tests are documented in
+[`tools/README.md`](../../tools/README.md).
 
 ---
 
@@ -226,23 +232,37 @@ Structural rules the graph encodes:
 
 ## 5. Critical path
 
-**Computed, not hand-picked** (v1.1 change): the validator derives the critical
-path as the union of maximum-weight dependency chains (size-weighted: XS=0.5d,
-S=1d, M=2.5d, L=5d) ending at each milestone's **gate issues** (declared in the
-manifest). Result: **45 of 92 issues** carry the `CP` flag; the manifest is the
-authoritative list and `validate` fails if flags drift from the graph.
+**Exact definition (v1.1.1).** The validator builds **one synthetic exit node per
+milestone**, depending on that milestone's *terminal* issues — the in-milestone
+sinks (issues no other same-milestone issue depends on), minus any `non_gating`
+issue; an explicit `milestone_exit_dependencies` list overrides the auto-derived
+set. Each issue carries a weight = `size_weights_days[size]` (the manifest is the
+single source of truth: XS 0.5, S 1, M 2.5, L 5 days). The **critical path is the
+union, over every milestone-exit node, of all issues lying on a maximum-weight
+dependency path terminating at that node** (exit nodes contribute 0 weight). This
+anchors the CP to *milestone completion*, not to a hand-picked subset.
 
-The two heaviest chains (serialized working days, from the validator):
+**Computed result: 21 of 92 issues** carry the `CP` flag (recomputed after the
+milestone-exit model replaced the previous gate-issue anchoring — the count is
+**not** the earlier 45). The manifest flags are authoritative and `validate`
+(V12) fails if they drift from the graph; regenerate with
+`program-validator.py cp --write`.
+
+Heaviest chain (longest pole, ≈34.5 ideal-days, from the validator):
 
 ```
-M1 gate (≈32d):  EP-01.1 → EP-02.1 → EP-02.2 → EP-02.5 → EP-02.6
-                 → EP-07.1 → EP-07.4 → EP-10.1 → EP-09.5 → EP-06.3 → EP-06.4
-M3 gate (≈34.5d): …same trunk… → EP-10.1 → EP-10.3 → EP-11.5 → EP-11.7
+EP-01.1 → EP-02.1 → EP-02.5 → EP-02.6 → EP-07.1 → EP-07.4
+        → EP-10.1 → EP-10.3 → EP-11.5 → EP-11.6 → EP-11.7   (M3 exit)
 ```
+
+The full 21-issue set spans the M1 trunk (…→EP-06.4), the router/agent spine, and
+the planning-engine tail; print it with `program-validator.py cp`.
 
 **Watch items** (novel components on the path, per the Phase-2 validation RES-5):
-the prompt assembler (EP-08.2), the OCC blackboard (EP-09.2), the router core
-(EP-07.4), and the agent runtime (EP-10.1). Under the Solo + AI profile (§9)
+the context assembler (EP-08.3, on the CP) and its high-risk predecessor the
+prompt assembler (EP-08.2), the OCC blackboard (EP-09.2, on the CP), the router
+core (EP-07.4, on the CP), and the agent runtime (EP-10.1, on the CP). Under the
+Solo + AI profile (§9)
 these get a session plan before implementation. **Off-path lanes** that can
 proceed while a CP item is in review: EP-14 observability, EP-13 cost, EP-04.5–6,
 EP-06.5–6, EP-15 datasets.
@@ -460,7 +480,7 @@ one-time manual setup, called out honestly rather than assumed automatable.
 | Conformance suites treated as "later" | M0 exit criteria; nothing merges a provider/tool/agent without them |
 | Cross-cutting epics starved | DoD items 3–5 make them unskippable per-PR |
 | Scope creep past MVP | Only M0–M3 in the manifest; progressive creation; M4+ needs a checkpoint |
-| Freeze erosion under delivery pressure | `frozen-element` label + §27.6 gate + escalation rule 2; **zero** frozen-element-editing issues, validator-enforceable |
+| Freeze erosion under delivery pressure | **Process** guardrails: `frozen-element` label + §27.6 change-approval + escalation rule 2 + DoD review. No validator rule proves an issue won't touch frozen files — this is reviewer-enforced, not machine-enforced (validation report §6). |
 | Count/graph drift | The validator (unique IDs, cycles, milestone order, CP, Markdown sync) blocks drift in CI |
 | Solo+AI context loss between sessions | Every issue is self-contained with AC + spec anchors + DoD; the manifest, not chat memory, is the source of truth |
 
