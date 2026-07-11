@@ -1,0 +1,2139 @@
+# PabloAI — canonical machine-readable MVP issue manifest (M0–M3).
+#
+# SOURCE OF TRUTH for GitHub issue creation. The Markdown breakdown
+# (mvp-issue-breakdown.md) is GENERATED from this file — never edit it by hand.
+#   validate:   python3 tools/program-validator.py validate
+#   recompute:  python3 tools/program-validator.py cp --write
+#   regenerate: python3 tools/program-validator.py gen-md
+#
+# critical_path flags are COMPUTED (union of maximum-weight dependency chains
+# ending at each milestone's gate issues) — do not set them by hand.
+version: 2
+program: "PabloAI MVP (M0-M3)"
+milestone_order: [M0, M1, M2, M3]
+milestone_dep_exceptions: []
+size_weights_days: {XS: 0.5, S: 1, M: 2.5, L: 5}
+epics:
+  EP-01: "Foundations & Developer Experience"
+  EP-02: "Core Contracts & Conformance"
+  EP-03: "Event Spine"
+  EP-04: "Data & Tenancy"
+  EP-05: "IAM & Authorization"
+  EP-06: "API Gateway & Streaming"
+  EP-07: "Model Providers & Router"
+  EP-08: "Prompt & Context Assemblers"
+  EP-09: "Orchestrator, Session & Working Memory"
+  EP-10: "Agent Runtime & First Agents"
+  EP-11: "Planning Engine"
+  EP-12: "Tools, MCP & Effect Ledger (minimal)"
+  EP-13: "Cost & Metering"
+  EP-14: "Observability"
+  EP-15: "Evals & Quality Gates"
+gate_issues:
+  M0: [EP-01.3, EP-01.4, EP-01.5, EP-02.6, EP-03.3, EP-04.4]
+  M1: [EP-06.4, EP-10.2, EP-13.1, EP-14.1]
+  M2: [EP-07.5, EP-15.3]
+  M3: [EP-11.7, EP-10.4, EP-10.5, EP-12.5, EP-05.6]
+issues:
+
+  # ───────────────────────── EP-01 Foundations & DevEx ─────────────────────
+  - id: EP-01.1
+    title: "Scaffold monorepo layout with module-boundary lint"
+    epic: EP-01
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-01", "area:deploy", "type:infra"]
+    spec_anchors: ["docs/architecture/25-developer-experience.md#251-repository-layout"]
+    dependencies: []
+    body: >-
+      Create the repository skeleton exactly as specified in section 25.1
+      (contracts, core, agents, tools, providers, memory, knowledge, platform,
+      api, events, prompts, evals, migrations, deploy, docs, sdk) and add a
+      lint rule that forbids cross-module imports of internals.
+    acceptance_criteria:
+      - "Directory tree matches section 25.1."
+      - "Lint fails CI on a cross-module import of internals (only /contracts and public module APIs are importable); a demo violation is blocked."
+    testing_requirements: ["lint self-test with a seeded violation"]
+    documentation_requirements: ["Top-level README pointer per directory"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-01.2
+    title: "Typed config schema with fail-fast startup validation"
+    epic: EP-01
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-01", "area:platform", "type:infra"]
+    spec_anchors: ["docs/architecture/25-developer-experience.md#253-environment-configuration"]
+    dependencies: [EP-01.1]
+    body: >-
+      Implement a typed, validated configuration schema (12-factor, env-driven)
+      that aborts startup on missing or invalid keys, with documented local
+      defaults. Secrets only via env/keychain, never in the repo.
+    acceptance_criteria:
+      - "A missing or invalid key aborts startup with a precise error naming the key."
+      - "Local profile boots with documented defaults and zero cloud keys."
+    testing_requirements: ["unit tests for schema validation paths"]
+    documentation_requirements: ["Config reference generated from the schema"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-01.3
+    title: "Local compose stack — infrastructure bring-up"
+    epic: EP-01
+    milestone: M0
+    priority: P1
+    size: M
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-01", "area:deploy", "type:infra"]
+    spec_anchors:
+      - "docs/architecture/25-developer-experience.md#252-local-development"
+      - "docs/adr/0010-local-first-and-cloud-parity.md"
+    dependencies: [EP-01.1]
+    body: >-
+      docker compose stack for local-first development, infrastructure layer
+      only. Application-level checks are deliberately excluded here; the app
+      health endpoint arrives with EP-06.2 and provider-level generation
+      conformance with EP-07.3 (DEFECT-4 correction).
+    acceptance_criteria:
+      - "compose up starts Postgres with the pgvector extension available (verified via pg_isready plus a psql extension query)."
+      - "Redis answers PING; the blob directory or MinIO is mounted and writable."
+      - "Ollama answers a direct API smoke test (curl /api/tags lists at least one pulled model) with no application code involved."
+      - "Zero cloud keys required; documented one-command teardown/reset."
+    testing_requirements: ["CI job runs compose up and executes the infra smoke checks"]
+    documentation_requirements: ["Local-dev quickstart in /deploy README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-01.4
+    title: "CI pipeline v0 (lint, typecheck, unit, secret-scan, SAST, SBOM)"
+    epic: EP-01
+    milestone: M0
+    priority: P1
+    size: M
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-01", "area:deploy", "type:infra"]
+    spec_anchors:
+      - "docs/architecture/07-reliability-and-quality.md#cicd-recommendations-31"
+      - "docs/architecture/26-security-completion.md#267-secure-sdlc"
+    dependencies: [EP-01.1]
+    body: >-
+      Stand up the fast CI gates from the CI/CD spec: lint, typecheck, unit
+      tests, secret scanning, SAST, SBOM generation. Eval gates arrive with
+      EP-15.
+    acceptance_criteria:
+      - "All fast gates run per PR in under 15 minutes."
+      - "A seeded secret and a seeded lint error each block merge."
+      - "SBOM artifact attached to every build."
+    testing_requirements: ["pipeline self-test with seeded failures"]
+    documentation_requirements: ["CI stage map in /deploy README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-01.5
+    title: "Seed script (dev tenant, user, API key, sample data)"
+    epic: EP-01
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-01", "area:platform", "type:infra"]
+    spec_anchors: ["docs/architecture/25-developer-experience.md#252-local-development"]
+    dependencies: [EP-04.2]
+    body: >-
+      One-command seed producing a working dev tenant, user, API key and
+      sample data against the core schema.
+    acceptance_criteria:
+      - "One command produces a usable dev tenant with credentials printed once."
+      - "Idempotent on re-run (no duplicates, no errors)."
+    testing_requirements: ["integration test: seed then re-seed"]
+    documentation_requirements: ["Quickstart section update"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-01.6
+    title: "CONTRIBUTING, PR template, CODEOWNERS with freeze pointers"
+    epic: EP-01
+    milestone: M0
+    priority: P2
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-01", "area:docs", "type:docs"]
+    spec_anchors:
+      - "docs/architecture/25-developer-experience.md#258-coding-standards--contribution-guide"
+      - "docs/architecture/27-architecture-freeze.md#276-change-approval-process"
+    dependencies: []
+    body: >-
+      Author CONTRIBUTING.md, a PR template embedding the DoR/DoD checklists
+      and the frozen-element question, and CODEOWNERS routing /contracts and
+      /docs to architecture owners.
+    acceptance_criteria:
+      - "PR template includes DoR/DoD checklists and the frozen-element question."
+      - "CODEOWNERS routes /contracts and /docs to architecture owners."
+    testing_requirements: ["none (docs)"]
+    documentation_requirements: ["CONTRIBUTING.md authored from section 25.8"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-02 Core Contracts ───────────────────────────
+  - id: EP-02.1
+    title: "Shared contract types (Id, RequestContext, CancelToken, ErrorInfo, StreamEvent, Cost)"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#121-notation--shared-conventions"
+      - "docs/adr/0024-core-contract-conventions.md"
+    dependencies: [EP-01.1]
+    body: >-
+      Implement the shared IDL types from sections 12.1-12.5 with strict
+      typing: prefixed ULID Ids, RequestContext, CancelToken, the full
+      ErrorInfo taxonomy, the StreamEvent envelope, TokenUsage and Cost.
+    acceptance_criteria:
+      - "All shared types implemented field-for-field per sections 12.1-12.5."
+      - "Serialization follows wire rules (name-based fields, string enums); unknown-field tolerance verified by test."
+      - "ErrorCode set complete with correct retryable defaults."
+    testing_requirements: ["unit: serialization round-trips, unknown-field tolerance, error taxonomy"]
+    documentation_requirements: ["/contracts reference docs generated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-02.2
+    title: "ModelProvider interface plus Generate/Embed types"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#126-contract-1--modelprovider"]
+    dependencies: [EP-02.1]
+    body: >-
+      Define the ModelProvider interface with GenerateRequest, GenerateEvent,
+      ModelCapabilities, EmbedRequest/Response and HealthStatus exactly per
+      section 12.6, plus a stub provider implementing it.
+    acceptance_criteria:
+      - "Interface and types match section 12.6 field-for-field."
+      - "A stub provider implements the interface and streams a canned response."
+    testing_requirements: ["unit: stub provider streaming shape"]
+    documentation_requirements: ["/contracts reference docs updated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-02.3
+    title: "Tool interface plus ToolSpec and SideEffectClass"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#127-contract-2--tool"]
+    dependencies: [EP-02.1]
+    body: >-
+      Define the Tool interface with ToolSpec, ToolCall, ToolResult and the
+      complete SideEffectClass enum per section 12.7, plus a stub tool.
+    acceptance_criteria:
+      - "Interface and types match section 12.7; SideEffectClass enum complete."
+      - "A stub tool implements the interface with schema-validated args."
+    testing_requirements: ["unit: stub tool invoke round-trip"]
+    documentation_requirements: ["/contracts reference docs updated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-02.4
+    title: "Agent, MemoryStore and EventBus interfaces"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus"]
+    dependencies: [EP-02.1]
+    body: >-
+      Define the Agent (descriptor, task, event stream), MemoryStore (read,
+      OCC write, watch) and EventBus (publish, subscribe, Delivery) interfaces
+      per section 12.8, plus stubs for each.
+    acceptance_criteria:
+      - "Three interfaces and their types match section 12.8."
+      - "Stubs implement each interface."
+    testing_requirements: ["unit: stub behavior shape"]
+    documentation_requirements: ["/contracts reference docs updated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-02.5
+    title: "Cross-contract conformance suite (obligations 1-7)"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: L
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:test"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#1210-conformance-requirements"]
+    dependencies: [EP-02.2, EP-02.3, EP-02.4]
+    body: >-
+      Build the reusable cross-contract conformance kit asserting the seven
+      shared obligations: deadline honor, cancel under 1s, tenant confinement,
+      single terminal stream event, heartbeats, error-taxonomy compliance with
+      leak scan, and unknown-field tolerance.
+    acceptance_criteria:
+      - "All stubs pass the suite; a seeded violation of each obligation fails."
+      - "Suite is packaged for reuse by any implementation (providers, tools, agents, stores)."
+    testing_requirements: ["the suite itself plus seeded-violation self-tests"]
+    documentation_requirements: ["Conformance kit usage guide in /sdk"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-02.6
+    title: "Per-contract conformance suites (provider, tool, agent, memory, bus)"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: L
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:test"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#1210-conformance-requirements"]
+    dependencies: [EP-02.5]
+    body: >-
+      Per-contract conformance suites: provider (capabilities purity, token and
+      cost accounting, RATE_LIMITED with retryAfter, no internal retry beyond
+      one), tool (schema and scope pre-dispatch, SideEffectClass handling),
+      agent (allowedTools, delegation depth, memoryScope), memory (section
+      14.11 vectors), bus (at-least-once, per-key order, DLQ).
+    acceptance_criteria:
+      - "Each suite runs in CI as a reusable kit against the stubs."
+      - "Registry records which contract versions an implementation passed against."
+    testing_requirements: ["the suites plus seeded-violation self-tests"]
+    documentation_requirements: ["Conformance kit docs extended per contract"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-02.7
+    title: "Contract SemVer plus capability-negotiation loader"
+    epic: EP-02
+    milestone: M0
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-02", "area:contracts", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#129-versioning-strategy--compatibility-guarantees"]
+    dependencies: [EP-02.2, EP-02.3, EP-02.4]
+    body: >-
+      Load-time capability negotiation: implementations declare a supported
+      contract version range; out-of-range implementations are rejected with a
+      clear error and never partially loaded.
+    acceptance_criteria:
+      - "An implementation declaring an out-of-range contract version is rejected at load with a clear error."
+      - "The registry records passed-against versions."
+    testing_requirements: ["unit: in-range, out-of-range, malformed declarations"]
+    documentation_requirements: ["Versioning note in /sdk docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-03 Event Spine ─────────────────────────────
+  - id: EP-03.1
+    title: "Event envelope plus schema registry v0 with CI compatibility check"
+    epic: EP-03
+    milestone: M0
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-03", "area:events", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/19-event-catalog.md#191-envelope-every-event"
+      - "docs/adr/0028-event-schema-and-evolution.md"
+    dependencies: [EP-02.1]
+    body: >-
+      Implement the frozen event envelope and a schema registry v0 where every
+      event type has a JSON Schema and exactly one registered publisher, with a
+      CI check that fails on breaking schema changes or unowned emissions.
+    acceptance_criteria:
+      - "Envelope fields match section 19.1 exactly."
+      - "CI fails a PR that breaks an existing event schema or emits an unowned type."
+    testing_requirements: ["unit: envelope validation; CI self-test with a seeded breaking change"]
+    documentation_requirements: ["/events registry README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-03.2
+    title: "In-process EventBus implementation"
+    epic: EP-03
+    milestone: M0
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-03", "area:events", "type:feat"]
+    spec_anchors:
+      - "docs/adr/0003-event-bus-as-the-integration-spine.md"
+      - "docs/architecture/12-core-contracts.md#1210-conformance-requirements"
+    dependencies: [EP-02.4, EP-03.1]
+    body: >-
+      In-process EventBus behind the frozen interface: at-least-once delivery,
+      per-partition-key ordering, observable duplicate delivery for consumer
+      dedupe, dead-letter after five nacks.
+    acceptance_criteria:
+      - "Passes the bus conformance suite (at-least-once, per-key order, dedupe-observable, DLQ after 5 nacks)."
+    testing_requirements: ["bus conformance suite"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-03.3
+    title: "Transactional outbox: table, write helper, relay"
+    epic: EP-03
+    milestone: M0
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-03", "area:events", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/19-event-catalog.md#196-delivery-guarantees"
+      - "docs/architecture/17-data-architecture.md#173-core-schema-specification-ddl"
+    dependencies: [EP-04.2, EP-03.1]
+    body: >-
+      Transactional outbox per the frozen delivery guarantees: state change and
+      event commit atomically; a relay publishes to the bus and marks
+      published_at.
+    acceptance_criteria:
+      - "Crash-injection test between state write and publish shows no lost and no phantom events."
+      - "Relay marks published_at; replays are dedupe-safe."
+    testing_requirements: ["integration: crash-injection atomicity test"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-03.4
+    title: "MVP event catalog (lifecycle, capability, governance subset)"
+    epic: EP-03
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-03", "area:events", "type:feat"]
+    spec_anchors: ["docs/architecture/19-event-catalog.md#193-catalog-payload-schemas"]
+    dependencies: [EP-03.1]
+    body: >-
+      Register payload schemas for the MVP event subset: goal.received,
+      plan.created/replanned, step.*, model.called, tool.called, cost.recorded,
+      budget.exceeded, memory.written/conflict, human.checkpoint.*.
+    acceptance_criteria:
+      - "Every listed event type has a registered schema and exactly one registered publisher."
+    testing_requirements: ["registry validation in CI"]
+    documentation_requirements: ["/events catalog table regenerated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-03.5
+    title: "Dead-letter queue plus basic replay tool"
+    epic: EP-03
+    milestone: M1
+    priority: P2
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-03", "area:events", "type:feat"]
+    spec_anchors: ["docs/architecture/19-event-catalog.md#198-retention--dead-letter"]
+    dependencies: [EP-03.2]
+    body: >-
+      DLQ handling with reason capture and a deadletter.produced event, plus a
+      basic replay tool that re-injects by id or correlation without
+      re-actuating side effects.
+    acceptance_criteria:
+      - "A poison event lands in DLQ with reason after 5 nacks and fires deadletter.produced."
+      - "Replay re-injects by id/correlation; replay never re-executes side effects."
+    testing_requirements: ["integration: poison event and replay"]
+    documentation_requirements: ["runbook stub: DLQ spike"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-04 Data & Tenancy ──────────────────────────
+  - id: EP-04.1
+    title: "Migration framework plus expand-migrate-contract convention"
+    epic: EP-04
+    milestone: M0
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-04", "area:platform", "type:infra"]
+    spec_anchors: ["docs/architecture/17-data-architecture.md#1711-migration-strategy"]
+    dependencies: [EP-01.3]
+    body: >-
+      Versioned forward-only migrations applied idempotently on deploy, with
+      the expand-migrate-contract convention documented in-repo and CI running
+      migrations against a fresh database.
+    acceptance_criteria:
+      - "Migrations run idempotently on deploy; CI applies them to a fresh DB."
+      - "Convention documented in /migrations README."
+    testing_requirements: ["CI: fresh-DB migration run"]
+    documentation_requirements: ["/migrations README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-04.2
+    title: "Core schema migrations (tenant through budget per section 17.3)"
+    epic: EP-04
+    milestone: M0
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-04", "area:platform", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/17-data-architecture.md#173-core-schema-specification-ddl"
+      - "docs/adr/0026-data-model-and-tenancy-conventions.md"
+    dependencies: [EP-04.1]
+    body: >-
+      Create the frozen core schema: tenant, app_user, api_key, session,
+      message, memory_entry, goal, plan, step, effect_record, outbox_event,
+      cost_record, budget — with prefixed-ULID PKs, OCC version columns and
+      timestamps exactly per the spec DDL.
+    acceptance_criteria:
+      - "All listed tables exist and match the section 17.3 DDL (types, keys, constraints)."
+      - "Prefixed ULID generation implemented for every table PK."
+    testing_requirements: ["integration: schema snapshot matches spec DDL"]
+    documentation_requirements: ["ERD regenerated from live schema"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-04.3
+    title: "Row-level security plus SET LOCAL tenant pattern"
+    epic: EP-04
+    milestone: M0
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-04", "area:platform", "type:feat", invariant]
+    spec_anchors: ["docs/architecture/17-data-architecture.md#174-multi-tenancy-strategy-closes-review-m4--rls--pooling"]
+    dependencies: [EP-04.2]
+    body: >-
+      Enable RLS on every tenant-owned table with the transaction-scoped SET
+      LOCAL app.tenant_id pattern and a non-superuser app role that cannot
+      bypass RLS — the pooling-safe pattern from the frozen spec.
+    acceptance_criteria:
+      - "App role cannot bypass RLS."
+      - "Cross-tenant probe fails closed under PgBouncer transaction pooling."
+      - "A session-level SET is rejected by lint/review checklist."
+    testing_requirements: ["integration: cross-tenant probe under transaction pooling"]
+    documentation_requirements: ["tenancy pattern note in /migrations README"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  - id: EP-04.4
+    title: "Repository layer with tenant-scope guard"
+    epic: EP-04
+    milestone: M0
+    priority: P1
+    size: M
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-04", "area:platform", "type:feat", invariant]
+    spec_anchors: ["docs/architecture/17-data-architecture.md#174-multi-tenancy-strategy-closes-review-m4--rls--pooling"]
+    dependencies: [EP-04.3]
+    body: >-
+      Repository layer that refuses any query issued without a tenant scope,
+      as defense-in-depth above RLS.
+    acceptance_criteria:
+      - "Any query without tenant scope throws before reaching the DB."
+      - "Unit coverage on guard paths."
+    testing_requirements: ["unit: unscoped-query rejection"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  - id: EP-04.5
+    title: "Partitioning plus partition-maintenance job (outbox, cost, audit)"
+    epic: EP-04
+    milestone: M1
+    priority: P2
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-04", "area:platform", "type:infra"]
+    spec_anchors: ["docs/architecture/17-data-architecture.md#176-partitioning-strategy"]
+    dependencies: [EP-04.2]
+    body: >-
+      Daily range partitions for the high-volume tables with a maintenance job
+      that pre-creates N ahead and drops past the retention window.
+    acceptance_criteria:
+      - "Partitions pre-created N days ahead; retention drop works on a synthetic 3-day dataset."
+    testing_requirements: ["integration: synthetic 3-day partition lifecycle"]
+    documentation_requirements: ["retention table cross-check note"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-04.6
+    title: "Tenant-isolation integration test pack"
+    epic: EP-04
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-04", "area:platform", "type:test", invariant]
+    spec_anchors:
+      - "docs/architecture/17-data-architecture.md#174-multi-tenancy-strategy-closes-review-m4--rls--pooling"
+      - "docs/architecture/01-overview.md#4-non-functional-requirements"
+    dependencies: [EP-04.3, EP-04.4]
+    body: >-
+      Release-gate test pack asserting no cross-tenant read or write via API,
+      repository, cache namespace, or event stream.
+    acceptance_criteria:
+      - "Suite asserts isolation across API, repository, cache namespaces and event stream."
+      - "Runs in CI as a release gate."
+    testing_requirements: ["the pack itself"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  # ───────────────────────── EP-05 IAM & Authorization ─────────────────────
+  - id: EP-05.1
+    title: "Tenant/user provisioning plus hashed scoped API keys"
+    epic: EP-05
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-05", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/04-apis-and-security.md#17-authentication--authorization"]
+    dependencies: [EP-04.2]
+    body: >-
+      Tenant and user provisioning plus API keys hashed at rest, scoped and
+      revocable, with the raw key shown exactly once.
+    acceptance_criteria:
+      - "Create/disable tenant and user works end to end."
+      - "API keys are hashed at rest, scoped, revocable; raw key shown once."
+    testing_requirements: ["unit plus integration on key lifecycle"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-05.2
+    title: "JWT issuance/validation, session records, revocation"
+    epic: EP-05
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-05", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/04-apis-and-security.md#17-authentication--authorization"]
+    dependencies: [EP-05.1]
+    body: >-
+      Short-lived access tokens plus refresh tokens; server-side session
+      records enabling revocation; tokens carry tenant, subject, scopes,
+      expiry.
+    acceptance_criteria:
+      - "Revocation invalidates within one request."
+      - "Token claims match the frozen spec (tenant, subject, scopes, expiry)."
+    testing_requirements: ["unit: token lifecycle, expiry, revocation race"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-05.3
+    title: "RBAC roles plus deny-by-default scope checks at gateway"
+    epic: EP-05
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-05", "area:platform", "type:feat", invariant]
+    spec_anchors:
+      - "docs/architecture/04-apis-and-security.md#17-authentication--authorization"
+      - "docs/adr/0009-authz-rbac-plus-capability-tokens.md"
+    dependencies: [EP-05.2, EP-06.2]
+    body: >-
+      Owner/admin/member/viewer roles enforced at the gateway; any endpoint
+      without a granted scope returns 403 PERMISSION_DENIED; deny-by-default
+      with negative tests.
+    acceptance_criteria:
+      - "All four roles enforced; missing scope yields 403 PERMISSION_DENIED."
+      - "Negative tests cover every MVP endpoint."
+    testing_requirements: ["integration: positive and negative authz matrix"]
+    documentation_requirements: ["scopes table in API reference"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  - id: EP-05.4
+    title: "Capability-token library (mint/verify primitives)"
+    epic: EP-05
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-05", "area:platform", "type:feat"]
+    spec_anchors:
+      - "docs/adr/0009-authz-rbac-plus-capability-tokens.md"
+      - "docs/architecture/12-core-contracts.md#121-notation--shared-conventions"
+    dependencies: [EP-05.2]
+    body: >-
+      Standalone capability-token primitives: mint short-lived scope-exact
+      tokens per step, verify signature/expiry/scope. No tool-runtime
+      integration in this issue — that is EP-05.6 (DEFECT-1 split: this
+      breaks the former EP-05.4/EP-12.1 dependency cycle).
+    acceptance_criteria:
+      - "Mint produces short-lived tokens carrying exactly the requested scopes."
+      - "Verify rejects expired, tampered, or scope-mismatched tokens."
+      - "Library has no dependency on the tool runtime."
+    testing_requirements: ["unit: mint/verify matrix incl. tamper and expiry"]
+    documentation_requirements: ["capability-token usage note in /sdk docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-05.5
+    title: "Embedded policy engine plus authz decision audit"
+    epic: EP-05
+    milestone: M3
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-05", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/04-apis-and-security.md#17-authentication--authorization"]
+    dependencies: [EP-05.3]
+    body: >-
+      Centralize authorization decisions in an embedded policy engine; every
+      allow/deny emits an audit event.
+    acceptance_criteria:
+      - "Policy decisions centralized (no scattered conditionals — enforced by review checklist)."
+      - "Every allow/deny emits an audit event."
+    testing_requirements: ["unit: policy rules; integration: audit emission"]
+    documentation_requirements: ["policy rules documented"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-05.6
+    title: "End-to-end capability enforcement plus adversarial test"
+    epic: EP-05
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-05", "area:platform", "type:test", invariant]
+    spec_anchors:
+      - "docs/adr/0009-authz-rbac-plus-capability-tokens.md"
+      - "docs/adr/0025-prompt-injection-posture-capability-boundary.md"
+    dependencies: [EP-05.4, EP-12.1]
+    body: >-
+      Wire capability-token verification into the tool runtime and prove the
+      security boundary end to end (DEFECT-1 split: integration half of the
+      former EP-05.4).
+    acceptance_criteria:
+      - "A tool call without the required capability fails CAPABILITY_MISSING regardless of prompt content (adversarial corpus subset)."
+      - "Tokens are minted per step and verified at dispatch on every tool call."
+    testing_requirements: ["adversarial integration tests"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  # ───────────────────────── EP-06 API Gateway & Streaming ─────────────────
+  - id: EP-06.1
+    title: "OpenAPI v0 for the MVP surface (source of truth)"
+    epic: EP-06
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/18-api-specification.md"
+      - "docs/adr/0027-rest-api-conventions.md"
+    dependencies: [EP-02.1]
+    body: >-
+      Author the OpenAPI v0 covering goals, sessions, messages, cost, meta and
+      health endpoints; SDK stubs generate cleanly; CI diff-checks handlers
+      against the spec.
+    acceptance_criteria:
+      - "MVP endpoints specified per section 18.3 subset."
+      - "SDK stubs generate cleanly; CI diff-check wired."
+    testing_requirements: ["CI: spec-handler diff check"]
+    documentation_requirements: ["generated API reference"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-06.2
+    title: "Gateway: routing, authN, healthz/readyz, RFC 9457 errors"
+    epic: EP-06
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors: ["docs/architecture/18-api-specification.md#187-error-taxonomy--http-closes-review-m2-error-gap"]
+    dependencies: [EP-05.2]
+    body: >-
+      API gateway with request routing, bearer authentication, the application
+      /v1/healthz and /v1/readyz endpoints (moved here from EP-01.3 per
+      DEFECT-4), and RFC 9457 problem responses whose code is a section 12.3
+      ErrorCode with the frozen HTTP mapping.
+    acceptance_criteria:
+      - "/v1/healthz and /v1/readyz report app and dependency health."
+      - "Every error path returns a problem document with the section 18.7 ErrorCode-to-HTTP mapping."
+      - "Leak-scan test on error messages passes."
+    testing_requirements: ["integration: error mapping matrix, health endpoints"]
+    documentation_requirements: ["error taxonomy page generated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-06.3
+    title: "POST /v1/goals async-first plus Idempotency-Key dedupe"
+    epic: EP-06
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors: ["docs/architecture/18-api-specification.md#189-idempotency-wire--effect-ledger"]
+    dependencies: [EP-06.2, EP-09.5]
+    body: >-
+      Goal submission returning 202 plus a handle immediately, with
+      Idempotency-Key dedupe (24h window) per the frozen API spec.
+    acceptance_criteria:
+      - "Returns 202 with goal handle and stream URL immediately."
+      - "Same key returns the same response within 24h; same key with different body yields 409."
+    testing_requirements: ["integration: idempotency matrix"]
+    documentation_requirements: ["API reference regenerated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-06.4
+    title: "SSE /v1/goals/{id}/events with resume and heartbeats"
+    epic: EP-06
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors: ["docs/architecture/18-api-specification.md#188-streaming-endpoints-sse"]
+    dependencies: [EP-06.3, EP-03.2]
+    body: >-
+      SSE stream of token/step/cost/checkpoint/done events with Last-Event-ID
+      resume backed by the goal event log, heartbeats within 10s, and exactly
+      one terminal event.
+    acceptance_criteria:
+      - "Streams token, step, tool, cost, checkpoint and done events."
+      - "Last-Event-ID replays without gaps; heartbeat within 10s; terminal event exactly once."
+    testing_requirements: ["integration: disconnect/resume, heartbeat timing"]
+    documentation_requirements: ["streaming section of API reference"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-06.5
+    title: "Session/message CRUD plus cursor pagination"
+    epic: EP-06
+    milestone: M1
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors: ["docs/architecture/18-api-specification.md#185-pagination-filtering-sorting"]
+    dependencies: [EP-04.4]
+    body: >-
+      Session and message endpoints with stable cursor pagination, soft-delete
+      honored, max limit enforced.
+    acceptance_criteria:
+      - "Cursor pagination is stable under concurrent inserts."
+      - "Soft-deleted rows excluded by default; max limit enforced."
+    testing_requirements: ["integration: pagination under concurrent writes"]
+    documentation_requirements: ["API reference regenerated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-06.6
+    title: "Rate limiting v0 plus headers"
+    epic: EP-06
+    milestone: M1
+    priority: P2
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors: ["docs/architecture/18-api-specification.md#1810-rate-limiting--quotas"]
+    dependencies: [EP-06.2]
+    body: >-
+      Per-key token-bucket rate limiting with RateLimit-* headers; 429
+      responses distinguish RATE_LIMITED, QUOTA_EXCEEDED and BUDGET_EXCEEDED.
+    acceptance_criteria:
+      - "Per-key token bucket enforced with RateLimit-* headers present."
+      - "429 responses carry the distinguishing ErrorCode."
+    testing_requirements: ["integration: limit exhaustion and header assertions"]
+    documentation_requirements: ["API reference regenerated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-06.7
+    title: "Cancel endpoint plus cooperative cancellation propagation"
+    epic: EP-06
+    milestone: M1
+    priority: P1
+    size: S
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-06", "area:api", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/18-api-specification.md#183-resources--endpoints"
+      - "docs/architecture/12-core-contracts.md#125-cancellation-behaviour-shared"
+    dependencies: [EP-06.3, EP-09.5]
+    body: >-
+      POST /v1/goals/{id}/cancel triggering hierarchical cooperative
+      cancellation down the RequestContext chain.
+    acceptance_criteria:
+      - "Cancel reaches an in-flight model call in under 1 second."
+      - "Goal terminates CANCELLED with a terminal SSE event."
+    testing_requirements: ["integration: cancel during streaming"]
+    documentation_requirements: ["API reference regenerated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-07 Providers & Router ──────────────────────
+  - id: EP-07.1
+    title: "Anthropic provider adapter"
+    epic: EP-07
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#126-contract-1--modelprovider"]
+    dependencies: [EP-02.6]
+    body: >-
+      First real ModelProvider implementation: streaming, tool-call events,
+      token and cost accounting, verified against recorded traffic.
+    acceptance_criteria:
+      - "Passes the full provider conformance suite."
+      - "Streaming, tool-call events and token/cost accounting verified against recorded traffic."
+    testing_requirements: ["provider conformance suite with record/replay fixtures"]
+    documentation_requirements: ["provider onboarding note in /providers README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.2
+    title: "OpenAI provider adapter"
+    epic: EP-07
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#126-contract-1--modelprovider"]
+    dependencies: [EP-02.6]
+    body: >-
+      Second provider adapter at the same conformance bar as EP-07.1.
+    acceptance_criteria:
+      - "Passes the full provider conformance suite with record/replay fixtures."
+    testing_requirements: ["provider conformance suite"]
+    documentation_requirements: ["/providers README updated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.3
+    title: "Ollama (local) provider adapter"
+    epic: EP-07
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#126-contract-1--modelprovider"
+      - "docs/adr/0010-local-first-and-cloud-parity.md"
+    dependencies: [EP-02.6, EP-01.3]
+    body: >-
+      Local provider adapter completing the local-first story; this is where a
+      real Ollama generation is first exercised through application code
+      (DEFECT-4: moved out of the EP-01.3 infra bring-up).
+    acceptance_criteria:
+      - "Passes the full provider conformance suite running fully offline in the compose stack."
+      - "local_only routing constraint is satisfiable end to end."
+    testing_requirements: ["provider conformance suite offline"]
+    documentation_requirements: ["/providers README updated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.4
+    title: "Router core: filter, score, select plus routing modes"
+    epic: EP-07
+    milestone: M1
+    priority: P1
+    size: L
+    risk: high
+    critical_path: true
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors: ["docs/architecture/06-extensibility.md#28-model-routing-strategy"]
+    dependencies: [EP-07.1]
+    body: >-
+      The Model Router: filter on capability and policy, score on
+      cost/latency/quality/reliability with configurable weights, select; modes
+      auto, pinned, tiered, local-only; per-call decision telemetry.
+    acceptance_criteria:
+      - "Filtering and weighted scoring behave per section 28 on a test capability matrix."
+      - "All four routing modes function; routed_reason emitted per call."
+    testing_requirements: ["unit: scoring matrix; integration: mode selection"]
+    documentation_requirements: ["router policy configuration docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.5
+    title: "Failover, circuit breakers, retry budgets"
+    epic: EP-07
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/07-reliability-and-quality.md#29-failure-recovery-strategy"
+      - "docs/architecture/12-core-contracts.md#124-timeout-behaviour-shared"
+    dependencies: [EP-07.4, EP-07.2, EP-07.3]
+    body: >-
+      Automatic failover to the next eligible model on provider failure,
+      circuit breakers with half-open recovery, retries bounded by deadline
+      and retry budget.
+    acceptance_criteria:
+      - "Chaos test killing/rate-limiting a provider mid-stream triggers automatic failover."
+      - "Breaker opens after threshold and half-opens; retries never exceed deadline or retry budget."
+    testing_requirements: ["chaos: provider-failure injection"]
+    documentation_requirements: ["runbook stub: provider outage"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.6
+    title: "Budget enforcement hook (BudgetHandle) in the router"
+    epic: EP-07
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/24-cost-governance.md#243-enforcement-by-the-model-router"
+      - "docs/adr/0014-cost-tracking-and-budget-enforcement.md"
+    dependencies: [EP-07.4, EP-13.2]
+    body: >-
+      Inline budget checks before every model call: apply the scope's action
+      (throttle, downgrade, block-and-escalate) when a call would exceed the
+      remaining budget.
+    acceptance_criteria:
+      - "A call exceeding remaining budget triggers the configured action."
+      - "Block pauses and escalates — never a silent drop or overspend."
+    testing_requirements: ["integration: each action path"]
+    documentation_requirements: ["budget semantics in cost docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.7
+    title: "Prompt/response plus embedding cache v0"
+    epic: EP-07
+    milestone: M2
+    priority: P2
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors: ["docs/architecture/16-capacity-and-cost-model.md#165-caching-first-order-cost--latency-lever"]
+    dependencies: [EP-07.4]
+    body: >-
+      Exact-match prompt/response and embedding caches, tenant-namespaced,
+      with hit/miss metrics.
+    acceptance_criteria:
+      - "Cache hit skips the provider call; tenant namespaces verified isolated."
+      - "Measurable token savings on a repeated-prompt benchmark."
+    testing_requirements: ["integration: hit/miss and namespace isolation"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-07.8
+    title: "model.called telemetry (tokens, cost, latency, routed_reason)"
+    epic: EP-07
+    milestone: M1
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-07", "area:providers", "type:feat"]
+    spec_anchors: ["docs/architecture/19-event-catalog.md#193-catalog-payload-schemas"]
+    dependencies: [EP-07.4, EP-03.4]
+    body: >-
+      Every model call emits the catalogued model.called event with tokens,
+      cost, latency and routing rationale.
+    acceptance_criteria:
+      - "Every model call emits model.called validated against the registry schema."
+    testing_requirements: ["integration: event emission and schema validation"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-08 Prompt & Context ────────────────────────
+  - id: EP-08.1
+    title: "PromptTemplate registry (SemVer, repo-stored)"
+    epic: EP-08
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-08", "area:prompts", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/20-prompt-architecture.md#203-templates--composition"
+      - "docs/adr/0029-prompts-as-versioned-assets.md"
+    dependencies: [EP-02.1]
+    body: >-
+      Versioned prompt templates loaded from /prompts with version pinning;
+      every model call carries promptTemplateId@version; repin is a config
+      change requiring no redeploy.
+    acceptance_criteria:
+      - "Templates load with SemVer pinning from /prompts."
+      - "model.called metadata carries promptTemplateId@version."
+      - "Repin works without redeploy."
+    testing_requirements: ["unit: load/pin/repin"]
+    documentation_requirements: ["/prompts README with lifecycle summary"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-08.2
+    title: "Prompt assembler: layer order, trust fencing, variable validation"
+    epic: EP-08
+    milestone: M1
+    priority: P1
+    size: M
+    risk: high
+    critical_path: false
+    labels: [mvp, "epic:EP-08", "area:prompts", "type:feat"]
+    spec_anchors: ["docs/architecture/20-prompt-architecture.md#202-prompt-layers-trust-ordered"]
+    dependencies: [EP-08.1]
+    body: >-
+      Deterministic prompt assembly enforcing trust-ordered layers, fencing
+      and provenance-labelling untrusted content, and validating variables
+      against VarSpec.
+    acceptance_criteria:
+      - "Layers assemble in trust order; untrusted content is fenced and provenance-labelled."
+      - "A variable failing VarSpec validation rejects assembly."
+      - "Assembly is reproducible given template version, variables and context snapshot."
+    testing_requirements: ["unit: layer order, fencing, VarSpec matrix"]
+    documentation_requirements: ["assembler usage note in /prompts README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-08.3
+    title: "Context assembler: budgets, priority fill, overflow"
+    epic: EP-08
+    milestone: M2
+    priority: P1
+    size: L
+    risk: high
+    critical_path: true
+    labels: [mvp, "epic:EP-08", "area:prompts", "type:feat"]
+    spec_anchors: ["docs/architecture/21-context-and-token-management.md#211-the-context-assembler"]
+    dependencies: [EP-08.2, EP-09.2]
+    body: >-
+      The context assembler with hard token ceilings, the section 21.2
+      priority order, and overflow handling that fails fast rather than
+      silently truncating instructions.
+    acceptance_criteria:
+      - "Hard token ceiling always enforced; priority order per section 21.2."
+      - "Priority 1-2 overflow yields RESOURCE_EXHAUSTED, never silent truncation."
+      - "Token breakdown emitted per call."
+    testing_requirements: ["unit: budget/priority/overflow matrix"]
+    documentation_requirements: ["context budget configuration docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-08.4
+    title: "Rolling summary plus prefix/summary caches v0"
+    epic: EP-08
+    milestone: M2
+    priority: P2
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-08", "area:prompts", "type:feat"]
+    spec_anchors: ["docs/architecture/21-context-and-token-management.md#214-compression--summarization"]
+    dependencies: [EP-08.3]
+    body: >-
+      Incrementally maintained rolling conversation summary (cheap-model call,
+      cached) plus prompt-prefix and summary caches.
+    acceptance_criteria:
+      - "History over budget is replaced by an incrementally updated summary."
+      - "Prefix cache reduces repeat input tokens on a benchmark."
+    testing_requirements: ["integration: long-session summarization"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-08.5
+    title: "Assembly test pack plus telemetry"
+    epic: EP-08
+    milestone: M2
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-08", "area:prompts", "type:test"]
+    spec_anchors:
+      - "docs/architecture/20-prompt-architecture.md#205-prompt-testing--evaluation"
+      - "docs/architecture/21-context-and-token-management.md#218-cost-optimization-context-is-the-bill"
+    dependencies: [EP-08.2, EP-08.3]
+    body: >-
+      Unit test pack for layer/fence/budget correctness plus an
+      injection-corpus fence test (tripwire telemetry, not a security wall,
+      per ADR-0025), with token telemetry feeding cost attribution.
+    acceptance_criteria:
+      - "Layer/fence/budget correctness tests pass."
+      - "Injection-corpus fence hold-rate is reported as telemetry."
+    testing_requirements: ["the pack itself"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-08.6
+    title: "MVP templates: planner.decompose, research, coding (plus eval stubs)"
+    epic: EP-08
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-08", "area:prompts", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/20-prompt-architecture.md#204-versioning--lifecycle"
+      - "docs/architecture/13-planning-engine.md#133-planning-pipeline"
+    dependencies: [EP-08.1, EP-15.2]
+    body: >-
+      The three MVP prompt templates, reviewed and eval-wired; the planner
+      template emits schema-constrained Plan JSON.
+    acceptance_criteria:
+      - "Three reviewed templates exist with evalSuiteId wired."
+      - "planner.decompose emits Plan JSON conforming to the section 13.2 schema on the golden set."
+    testing_requirements: ["eval: template suites on golden sets"]
+    documentation_requirements: ["template catalog entry each"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ─────────────── EP-09 Orchestrator, Session & Working Memory ────────────
+  - id: EP-09.1
+    title: "Session service plus message persistence and working window"
+    epic: EP-09
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-09", "area:core", "type:feat"]
+    spec_anchors: ["docs/architecture/02-system-architecture.md#9-service-responsibilities"]
+    dependencies: [EP-04.4]
+    body: >-
+      Session service owning multi-turn state, message history and the
+      working-memory window read each turn.
+    acceptance_criteria:
+      - "Multi-turn session state persists across requests."
+      - "Working window retrievable per turn."
+    testing_requirements: ["integration: multi-turn persistence"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-09.2
+    title: "Blackboard MemoryStore: namespaces, OCC, watch"
+    epic: EP-09
+    milestone: M1
+    priority: P1
+    size: L
+    risk: high
+    critical_path: true
+    labels: [mvp, "epic:EP-09", "area:memory", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/14-working-memory-consistency.md#141-model-single-owner-keys-on-a-versioned-namespaced-store"
+      - "docs/adr/0022-working-memory-consistency.md"
+    dependencies: [EP-04.2, EP-02.6]
+    body: >-
+      The working-memory blackboard behind the MemoryStore contract:
+      single-owner key namespaces, compare-and-set versioned writes, watch
+      stream in per-scope commit order.
+    acceptance_criteria:
+      - "Passes memory conformance vectors 1-2, 5-6 and 8 of section 14.11 (ownership, CAS, read-your-writes, monotonic reads, ordered watch, confinement)."
+    testing_requirements: ["memory conformance suite"]
+    documentation_requirements: ["blackboard namespace guide"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-09.3
+    title: "Merge policies plus memory.conflict escalation"
+    epic: EP-09
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-09", "area:memory", "type:feat"]
+    spec_anchors: ["docs/architecture/14-working-memory-consistency.md#144-conflict-resolution-typed-deterministic"]
+    dependencies: [EP-09.2]
+    body: >-
+      Typed merge policies (LWW, Immutable, SetUnion, ListAppend, CounterAdd,
+      Escalate) with commutativity guarantees and conflict escalation events.
+    acceptance_criteria:
+      - "Policies behave per spec including commutativity under reordered concurrent writes (vectors 3-4)."
+      - "A factual-key conflict emits memory.conflict instead of clobbering."
+    testing_requirements: ["memory conformance vectors 3-4"]
+    documentation_requirements: ["merge-policy selection guide"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-09.4
+    title: "Fenced TTL leases"
+    epic: EP-09
+    milestone: M1
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-09", "area:memory", "type:feat"]
+    spec_anchors: ["docs/architecture/14-working-memory-consistency.md#145-locking-strategy-the-escape-hatch"]
+    dependencies: [EP-09.2]
+    body: >-
+      Single-key, TTL-bounded, fenced advisory leases as the read-modify-write
+      escape hatch.
+    acceptance_criteria:
+      - "A write with a stale fence token is rejected (vector 7)."
+      - "A crashed holder cannot wedge a key past TTL."
+    testing_requirements: ["memory conformance vector 7"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-09.5
+    title: "Orchestrator goal lifecycle v0 (accept, dispatch to agent, stream)"
+    epic: EP-09
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-09", "area:core", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/02-system-architecture.md#9-service-responsibilities"
+      - "docs/architecture/13-planning-engine.md#137-execution-lifecycle"
+    dependencies: [EP-09.1, EP-10.1]
+    body: >-
+      Goal lifecycle v0: accept a goal, dispatch it to the agent runtime as a
+      single AgentTask (no planner yet), stream AgentEvents upward, emit
+      lifecycle events at every transition, honor cancel and deadline
+      (DEFECT-2: dispatches to a real agent, not an agent-less turn).
+    acceptance_criteria:
+      - "A submitted goal is dispatched to the agent runtime and its AgentEvent stream is relayed with lifecycle events at every transition."
+      - "Cancel and deadline honored end to end."
+    testing_requirements: ["integration: goal lifecycle with the assistant agent"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-09.6
+    title: "Working-memory recovery test (crash mid-step)"
+    epic: EP-09
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-09", "area:memory", "type:test"]
+    spec_anchors: ["docs/architecture/14-working-memory-consistency.md#149-recovery-after-failure"]
+    dependencies: [EP-09.2, EP-03.3]
+    body: >-
+      Crash-recovery test proving blackboard writes are atomic under process
+      kill.
+    acceptance_criteria:
+      - "Kill mid-write: step/* keys are fully committed or absent, never partial."
+      - "goal/* CAS is unaffected by the crash."
+    testing_requirements: ["the test itself (crash injection)"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-10 Agent Runtime & Agents ──────────────────
+  - id: EP-10.1
+    title: "Agent runtime core (minimal single-agent execution)"
+    epic: EP-10
+    milestone: M1
+    priority: P1
+    size: M
+    risk: high
+    critical_path: true
+    labels: [mvp, "epic:EP-10", "area:agents", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus"
+      - "docs/architecture/10-roadmap.md#36-milestones-definition-of-done-gates"
+    dependencies: [EP-07.4, EP-08.2, EP-09.2]
+    body: >-
+      Minimal agent runtime satisfying the frozen M1 gate (DEFECT-2 split of
+      the former M2-only runtime): execute one AgentTask through the router
+      with assembled prompts, stream AgentEvents, enforce deadline, cancel and
+      budget from RequestContext. Tool-calling and delegation are EP-10.3.
+    acceptance_criteria:
+      - "Runs an Agent implementation against the contract with a streamed AgentEvent sequence and exactly one terminal event."
+      - "Deadline, cancel and budget from RequestContext are enforced."
+    testing_requirements: ["cross-contract conformance obligations on the runtime path"]
+    documentation_requirements: ["agent runtime overview in /agents README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-10.2
+    title: "Assistant agent v0 (real Agent for the M1 slice)"
+    epic: EP-10
+    milestone: M1
+    priority: P1
+    size: S
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-10", "area:agents", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus"
+      - "docs/architecture/10-roadmap.md#36-milestones-definition-of-done-gates"
+    dependencies: [EP-10.1]
+    body: >-
+      A minimal but real Agent implementation (descriptor, model policy, no
+      tools) that makes the frozen M1 exit criterion — one goal end-to-end
+      through one agent with streaming, tracing and cost — literally true
+      (DEFECT-2). Delivery scaffolding for the M1 slice; the FR-6 agents
+      (Planner, Research, Coding) land in M3.
+    acceptance_criteria:
+      - "A goal submitted via POST /v1/goals streams a real answer produced by this agent through the runtime, router and provider."
+      - "Passes basic agent conformance (descriptor validity, event shape, memoryScope)."
+    testing_requirements: ["agent conformance subset; M1 end-to-end integration test"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-10.3
+    title: "Agent runtime: tool-calling loop plus delegation events"
+    epic: EP-10
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-10", "area:agents", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#128-contract-3--agent--memorystore-eventbus"
+      - "docs/architecture/02-system-architecture.md#10-agent-communication-model"
+    dependencies: [EP-10.1, EP-12.1, EP-08.3]
+    body: >-
+      Extend the runtime with the model-driven tool-calling loop
+      (ToolCallRequested/ToolResultObserved), delegation events and full
+      context assembly.
+    acceptance_criteria:
+      - "A model tool-call request round-trips through the tool runtime and back into context."
+      - "Delegation events are emitted and depth-limited."
+    testing_requirements: ["integration: tool loop with a ReadOnly tool"]
+    documentation_requirements: ["/agents README updated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-10.4
+    title: "Research agent v0"
+    epic: EP-10
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-10", "area:agents", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/01-overview.md#3-functional-requirements"
+      - "docs/architecture/01-overview.md#6-user-journeys"
+    dependencies: [EP-10.3, EP-12.2]
+    body: >-
+      The Research agent (FR-6): search, fetch, synthesize with sources —
+      journey J1.
+    acceptance_criteria:
+      - "Completes the J1 benchmark set (search, fetch, synthesize with sources) within budget."
+      - "Passes agent conformance."
+    testing_requirements: ["eval: J1 benchmark; agent conformance"]
+    documentation_requirements: ["agent catalog entry"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-10.5
+    title: "Coding agent v0 (workspace read/edit plus guarded exec)"
+    epic: EP-10
+    milestone: M3
+    priority: P1
+    size: L
+    risk: high
+    critical_path: true
+    labels: [mvp, "epic:EP-10", "area:agents", "type:feat", invariant]
+    spec_anchors:
+      - "docs/architecture/01-overview.md#3-functional-requirements"
+      - "docs/adr/0011-sandboxed-untrusted-execution.md"
+    dependencies: [EP-10.3, EP-12.2]
+    body: >-
+      The Coding agent (FR-6) with a path-jailed per-goal workspace and a
+      guarded executor (CPU/mem/time limits, no network by default). Full
+      sandbox hardening is V1/M5; the MVP guard is still a hard boundary.
+    acceptance_criteria:
+      - "Edits files only inside the per-goal workspace (path-jail test)."
+      - "Guarded executor enforces CPU/mem/time limits and no network by default; red-team escape test passes."
+    testing_requirements: ["security: path-jail and escape tests; agent conformance"]
+    documentation_requirements: ["agent catalog entry; guard limits documented"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  - id: EP-10.6
+    title: "Agent conformance in CI (allowedTools, depth, memoryScope)"
+    epic: EP-10
+    milestone: M3
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-10", "area:agents", "type:test"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#1210-conformance-requirements"]
+    dependencies: [EP-10.3]
+    body: >-
+      Wire the full agent conformance suite into CI for every registered
+      agent.
+    acceptance_criteria:
+      - "Unlisted tool call yields PERMISSION_DENIED; over-depth delegation yields POLICY_VIOLATION; out-of-scope memory access fails."
+    testing_requirements: ["the suite in CI"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-10.7
+    title: "Worker pool plus queue consumption and concurrency caps"
+    epic: EP-10
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-10", "area:agents", "type:feat"]
+    spec_anchors: ["docs/architecture/16-capacity-and-cost-model.md#164-compute-sizing-workers--services"]
+    dependencies: [EP-10.1, EP-03.2]
+    body: >-
+      Stateless workers consuming the step queue with per-tenant
+      concurrent-goal and per-goal parallel-step caps.
+    acceptance_criteria:
+      - "Caps enforced under load; scale-out on queue depth demonstrated locally."
+    testing_requirements: ["load: cap enforcement"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-11 Planning Engine ─────────────────────────
+  - id: EP-11.1
+    title: "Plan/Step/Edge schema plus persistence"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/13-planning-engine.md#132-plan-representation"
+      - "docs/architecture/17-data-architecture.md#173-core-schema-specification-ddl"
+    dependencies: [EP-04.2]
+    body: >-
+      The frozen Plan representation as a published JSON Schema plus versioned
+      persistence per goal.
+    acceptance_criteria:
+      - "Plan JSON Schema published in the registry, matching section 13.2 field-for-field."
+      - "Plan versions persist per goal with history retained."
+    testing_requirements: ["unit: schema validation fixtures"]
+    documentation_requirements: ["schema registered in /events registry"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-11.2
+    title: "Plan generation via structured output plus capability catalog"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: M
+    risk: high
+    critical_path: false
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors: ["docs/architecture/13-planning-engine.md#133-planning-pipeline"]
+    dependencies: [EP-11.1, EP-08.6, EP-12.1]
+    body: >-
+      Planner invocation with structured output constrained by the Plan
+      schema, fed only the capability catalog of registered agents and tools.
+    acceptance_criteria:
+      - "Planner receives only catalogued agents/tools and cannot reference others."
+      - "Non-conforming model output routes to the BAD_PROVIDER_OUTPUT path."
+    testing_requirements: ["eval: plan validity rate on the golden set"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-11.3
+    title: "Validators: structural plus six semantic checks"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors: ["docs/architecture/13-planning-engine.md#134-validation"]
+    dependencies: [EP-11.1]
+    body: >-
+      Deterministic plan validation: schema gate plus acyclicity, binding
+      integrity, reachability, target existence/permission, budget fit,
+      ungated-Dangerous detection.
+    acceptance_criteria:
+      - "Each of the six semantic checks rejects its seeded invalid plan with the named error."
+    testing_requirements: ["unit: seeded invalid-plan fixtures per check"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-11.4
+    title: "Repair: deterministic pass plus bounded generative pass"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: M
+    risk: high
+    critical_path: false
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors: ["docs/architecture/13-planning-engine.md#135-repair"]
+    dependencies: [EP-11.3]
+    body: >-
+      Plan repair: deterministic fixes first (no model call), then a
+      generative repair fed the validator errors, capped at two attempts and
+      spending from the re-plan reserve.
+    acceptance_criteria:
+      - "Droppable defects fixed without a model call."
+      - "Generative repair capped at 2 attempts; exhaustion escalates PLAN_UNRESOLVABLE."
+    testing_requirements: ["unit: repairable and unrepairable fixtures"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-11.5
+    title: "DAG scheduler: ready-set execution, parallelism, per-step guards"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: L
+    risk: high
+    critical_path: true
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors: ["docs/architecture/13-planning-engine.md#137-execution-lifecycle"]
+    dependencies: [EP-11.3, EP-10.3, EP-10.7]
+    body: >-
+      The deterministic DAG execution engine: ready-set scheduling, parallel
+      steps within caps, per-step retries within guards, checkpointing via the
+      outbox, events at every transition.
+    acceptance_criteria:
+      - "Ready steps run in parallel within caps; step retries honor maxAttempts plus backoff inside the step timeout."
+      - "Every transition checkpointed via the outbox and emitted as an event."
+    testing_requirements: ["integration: parallel DAG execution with injected step failures"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-11.6
+    title: "Bounded incremental re-planning"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors: ["docs/architecture/13-planning-engine.md#136-partial-failure-handling--re-planning"]
+    dependencies: [EP-11.5]
+    body: >-
+      Incremental re-planning preserving succeeded steps, fed failure context
+      and remaining budget, bounded by maxReplans with the progress rule and
+      the reserved budget.
+    acceptance_criteria:
+      - "Succeeded steps are never re-executed."
+      - "maxReplans=3 with the progress rule enforced; reserve exhaustion escalates instead of overrunning."
+    testing_requirements: ["integration: forced re-plan scenarios"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-11.7
+    title: "Termination caps plus human escalation path"
+    epic: EP-11
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-11", "area:core", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/13-planning-engine.md#138-termination-conditions"
+      - "docs/architecture/18-api-specification.md#188-streaming-endpoints-sse"
+    dependencies: [EP-11.5, EP-06.4]
+    body: >-
+      Hard termination caps (tokens, cost, deadline, steps, replans, depth)
+      the model cannot override, with escalation surfacing as
+      human.checkpoint.requested over SSE and checkpoint timeout handling.
+    acceptance_criteria:
+      - "Each cap independently halts a runaway-goal test."
+      - "Escalation surfaces over SSE; checkpoint timeout transitions the goal to Failed."
+    testing_requirements: ["integration: runaway-goal per cap"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ─────────────── EP-12 Tools, MCP & Effect Ledger (minimal) ──────────────
+  - id: EP-12.1
+    title: "Tool runtime: schema validation plus scope check pre-dispatch"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-12", "area:tools", "type:feat"]
+    spec_anchors: ["docs/architecture/12-core-contracts.md#127-contract-2--tool"]
+    dependencies: [EP-02.6, EP-05.4]
+    body: >-
+      The tool runtime: validate arguments against inputSchema and verify
+      capability scopes (using the EP-05.4 library) before dispatch, emit
+      tool.called/returned events, tag results Untrusted.
+    acceptance_criteria:
+      - "Invalid args never reach the tool (SCHEMA_VALIDATION_FAILED)."
+      - "Missing capability yields CAPABILITY_MISSING before dispatch."
+      - "Results are tagged Untrusted and events are emitted."
+    testing_requirements: ["tool conformance suite"]
+    documentation_requirements: ["/tools README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-12.2
+    title: "Native tools: web_search, http_fetch, workspace file I/O"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-12", "area:tools", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#127-contract-2--tool"
+      - "docs/architecture/15-side-effects-idempotency.md#157-per-domain-execution-semantics"
+    dependencies: [EP-12.1]
+    body: >-
+      First native tools with correct SideEffectClass declarations
+      (ReadOnly, ReadOnly, Idempotent); file writes use temp-then-atomic-
+      rename keyed by idemKey.
+    acceptance_criteria:
+      - "Each tool declares its correct SideEffectClass and passes tool conformance."
+      - "File writes are atomic and idempotent under retry."
+    testing_requirements: ["tool conformance per tool"]
+    documentation_requirements: ["tool catalog entries"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-12.3
+    title: "MCP client to Tool adapter"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-12", "area:tools", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#127-contract-2--tool"
+      - "docs/architecture/01-overview.md#3-functional-requirements"
+    dependencies: [EP-12.1]
+    body: >-
+      Consume external MCP servers as Tool implementations (FR-15); MCP
+      output is untrusted like any tool output.
+    acceptance_criteria:
+      - "An external MCP server's tools appear as Tool implementations passing conformance."
+      - "MCP output is boundary-tagged untrusted."
+    testing_requirements: ["tool conformance against a reference MCP server"]
+    documentation_requirements: ["MCP setup guide in /tools README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-12.4
+    title: "Effect ledger minimal: two-phase guard for Effectful"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: M
+    risk: high
+    critical_path: false
+    labels: [mvp, "epic:EP-12", "area:tools", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/15-side-effects-idempotency.md#154-the-effect-ledger"
+      - "docs/adr/0023-effect-ledger-and-idempotency.md"
+    dependencies: [EP-04.2, EP-12.1]
+    body: >-
+      The minimal effect ledger required by the Tool conformance suite:
+      unique-insert Intended guard, Committed lookup returning the stored
+      result, kill-between-phases safety. The full reconciliation ladder is
+      V1/M7 per the roadmap.
+    acceptance_criteria:
+      - "Unique-insert Intended guard wins races (concurrent duplicate attempt reads and skips)."
+      - "Committed lookup returns the stored result without re-invoking."
+      - "Kill-between-phases test yields exactly one external effect or an escalation."
+    testing_requirements: ["integration: race and crash-injection tests (section 15.10 test 5)"]
+    documentation_requirements: ["ledger usage note in /tools README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-12.5
+    title: "Agent-as-tool wrapper with depth/budget guards"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-12", "area:tools", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/12-core-contracts.md#127-contract-2--tool"
+      - "docs/architecture/02-system-architecture.md#10-agent-communication-model"
+    dependencies: [EP-12.1, EP-10.1]
+    body: >-
+      Expose an Agent as a Tool with child context/scope inheritance, depth
+      and budget enforcement, and cycle detection.
+    acceptance_criteria:
+      - "An agent invoked as a tool inherits child context and scope."
+      - "Depth and budget enforced; cycle detection trips POLICY_VIOLATION."
+    testing_requirements: ["integration: delegation chains incl. a seeded cycle"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-12.6
+    title: "Double-invoke dedupe conformance test"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-12", "area:tools", "type:test"]
+    spec_anchors: ["docs/architecture/15-side-effects-idempotency.md#1510-conformance-requirements-effects"]
+    dependencies: [EP-12.4]
+    body: >-
+      Add the double-invoke dedupe test to the tool conformance kit for
+      Effectful tools declaring idempotencyKeySupport.
+    acceptance_criteria:
+      - "Same-key double invoke performs no second external effect and returns the first outcome."
+    testing_requirements: ["the test itself in the conformance kit"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-13 Cost & Metering ─────────────────────────
+  - id: EP-13.1
+    title: "cost.recorded consumer to cost_record plus rollups"
+    epic: EP-13
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-13", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/24-cost-governance.md#241-measurement-the-substrate"]
+    dependencies: [EP-03.2, EP-04.2]
+    body: >-
+      Cost pipeline: consume cost.recorded, persist cost_record rows with
+      full tags, maintain rollups by tenant/goal/agent/day.
+    acceptance_criteria:
+      - "Every model/tool call lands in cost_record with full tags within seconds."
+      - "Rollups by tenant, goal, agent and day are queryable."
+    testing_requirements: ["integration: emission-to-rollup pipeline"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-13.2
+    title: "Budget CRUD plus scope/action model"
+    epic: EP-13
+    milestone: M2
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-13", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/24-cost-governance.md#242-budgets-at-every-scope"]
+    dependencies: [EP-13.1]
+    body: >-
+      Budgets per tenant/user/goal/agent with throttle, downgrade and block
+      actions; breach emits budget.exceeded.
+    acceptance_criteria:
+      - "Budgets configurable at all four scopes with the three actions."
+      - "budget.exceeded emitted on breach."
+    testing_requirements: ["integration: breach per scope"]
+    documentation_requirements: ["budget API in reference docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-13.3
+    title: "GET /v1/cost plus per-goal cost view"
+    epic: EP-13
+    milestone: M3
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-13", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/24-cost-governance.md#247-dashboards"]
+    dependencies: [EP-13.1, EP-06.1]
+    body: >-
+      Cost query endpoint by any tag plus a per-goal, per-step cost breakdown
+      view.
+    acceptance_criteria:
+      - "Cost queryable by tenant, user, goal, agent and time range."
+      - "A completed goal shows per-step cost breakdown."
+    testing_requirements: ["integration: query matrix"]
+    documentation_requirements: ["API reference regenerated"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-13.4
+    title: "Cost-spike alert rule"
+    epic: EP-13
+    milestone: M3
+    priority: P2
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-13", "area:platform", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/22-operational-readiness.md#225-monitoring--alert-thresholds-concrete"
+      - "docs/architecture/24-cost-governance.md#244-alerts"
+    dependencies: [EP-13.1, EP-14.3]
+    body: >-
+      Alert when tenant hourly cost exceeds 3x the 7-day baseline.
+    acceptance_criteria:
+      - "Synthetic spike fires a P2 alert in the local alerting path."
+    testing_requirements: ["integration: synthetic spike"]
+    documentation_requirements: ["runbook stub: cost runaway"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-14 Observability ───────────────────────────
+  - id: EP-14.1
+    title: "OTel tracing end-to-end (gateway to provider)"
+    epic: EP-14
+    milestone: M1
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-14", "area:platform", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/05-infrastructure.md#observability"
+      - "docs/adr/0013-otel-observability-stack.md"
+    dependencies: [EP-06.2]
+    body: >-
+      One trace spans a full goal across gateway, orchestrator, agent runtime,
+      router and provider, with tenantId/goalId on every span and joins to the
+      event stream.
+    acceptance_criteria:
+      - "One trace_id spans a full goal end to end."
+      - "Trace joins to the event stream via the section 19.4 correlation keys."
+    testing_requirements: ["integration: trace continuity assertion"]
+    documentation_requirements: ["tracing conventions note"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-14.2
+    title: "Structured logging plus P1 scrubbing verified by test"
+    epic: EP-14
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-14", "area:platform", "type:feat", invariant]
+    spec_anchors: ["docs/architecture/05-infrastructure.md#observability"]
+    dependencies: [EP-01.1]
+    body: >-
+      JSON logs correlated by trace/tenant/goal with P1-payload and secret
+      scrubbing enforced in the logging layer.
+    acceptance_criteria:
+      - "A seeded secret or P1 payload never reaches the log sink (scrub test in CI)."
+      - "Logs carry trace, tenant and goal correlation fields."
+    testing_requirements: ["CI: scrub test with seeded sensitive data"]
+    documentation_requirements: ["logging conventions note"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  - id: EP-14.3
+    title: "Metrics plus dashboards v0 (RED plus tokens/cost/cache/queue)"
+    epic: EP-14
+    milestone: M1
+    priority: P1
+    size: M
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-14", "area:platform", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/05-infrastructure.md#observability"
+      - "docs/architecture/16-capacity-and-cost-model.md#162-performance-budgets-reconciled--fixes-the-c5-contradiction"
+    dependencies: [EP-14.1]
+    body: >-
+      Prometheus-compatible metrics and a v0 dashboard showing the frozen
+      section 16.2 performance-budget lines against live values.
+    acceptance_criteria:
+      - "RED and domain metrics (tokens, cost, cache, queue depth) exported."
+      - "Dashboard shows first-token p95 and orchestration-overhead p95 against their budgets."
+    testing_requirements: ["integration: metric presence assertions"]
+    documentation_requirements: ["dashboard JSON committed"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-14.4
+    title: "Synthetic probe (canned goal, per minute)"
+    epic: EP-14
+    milestone: M2
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-14", "area:platform", "type:feat"]
+    spec_anchors: ["docs/architecture/22-operational-readiness.md#225-monitoring--alert-thresholds-concrete"]
+    dependencies: [EP-06.3, EP-06.4]
+    body: >-
+      A synthetic probe exercising submit-stream-done every minute, feeding
+      the availability SLO and alerting on failure.
+    acceptance_criteria:
+      - "Probe runs per minute, alerts on failure, feeds the availability SLO."
+    testing_requirements: ["probe self-test"]
+    documentation_requirements: ["probe runbook link"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-14.5
+    title: "AI-step telemetry (promptTemplateId, tokens, routed_reason)"
+    epic: EP-14
+    milestone: M2
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-14", "area:platform", "type:feat"]
+    spec_anchors:
+      - "docs/architecture/20-prompt-architecture.md#206-governance"
+      - "docs/architecture/05-infrastructure.md#observability"
+    dependencies: [EP-08.1, EP-07.8]
+    body: >-
+      Per-step AI telemetry making every step reconstructable: template plus
+      version, model, tokens, cost, tool calls.
+    acceptance_criteria:
+      - "Replay of a recorded goal reproduces the step sequence from telemetry alone."
+    testing_requirements: ["integration: replay reconstruction"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  # ───────────────────────── EP-15 Evals & Quality Gates ───────────────────
+  - id: EP-15.1
+    title: "Record/replay provider harness"
+    epic: EP-15
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-15", "area:evals", "type:test"]
+    spec_anchors:
+      - "docs/adr/0017-testing-including-ai-evals.md"
+      - "docs/architecture/23-evaluation-framework.md#237-ci-quality-gates--release-gates"
+    dependencies: [EP-07.1]
+    body: >-
+      Deterministic, zero-cost CI via recorded provider responses, with a flag
+      switching to live providers and a documented recording refresh.
+    acceptance_criteria:
+      - "All suites run against recordings deterministically at zero provider cost."
+      - "A flag switches to live; recording refresh documented."
+    testing_requirements: ["the harness itself"]
+    documentation_requirements: ["/evals README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-15.2
+    title: "Golden sets v0 (planner validity, routing tiering, agent task-success)"
+    epic: EP-15
+    milestone: M2
+    priority: P1
+    size: M
+    risk: low
+    critical_path: true
+    labels: [mvp, "epic:EP-15", "area:evals", "type:test"]
+    spec_anchors: ["docs/architecture/23-evaluation-framework.md#232-golden-datasets"]
+    dependencies: [EP-15.1]
+    body: >-
+      Three versioned golden datasets with rubrics, small enough for per-PR
+      runs.
+    acceptance_criteria:
+      - "Three datasets in /evals with rubrics; per-PR run under 5 minutes."
+    testing_requirements: ["dataset validation in CI"]
+    documentation_requirements: ["dataset provenance notes"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-15.3
+    title: "CI eval gate with section 23.6 thresholds"
+    epic: EP-15
+    milestone: M2
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: true
+    labels: [mvp, "epic:EP-15", "area:evals", "type:test"]
+    spec_anchors: ["docs/architecture/23-evaluation-framework.md#236-acceptance-thresholds-concrete"]
+    dependencies: [EP-15.2]
+    body: >-
+      Wire the fast eval subset into CI with the frozen acceptance thresholds
+      as ratchet-only gates.
+    acceptance_criteria:
+      - "A seeded quality regression (broken planner prompt) blocks merge."
+      - "Threshold lowering requires an explicit reviewed change."
+    testing_requirements: ["gate self-test with seeded regression"]
+    documentation_requirements: ["gate thresholds documented in /evals README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-15.4
+    title: "Cost-regression gate on benchmark goals"
+    epic: EP-15
+    milestone: M3
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-15", "area:evals", "type:test"]
+    spec_anchors:
+      - "docs/architecture/24-cost-governance.md#244-alerts"
+      - "docs/architecture/23-evaluation-framework.md#236-acceptance-thresholds-concrete"
+    dependencies: [EP-15.3, EP-13.1]
+    body: >-
+      Fail CI when a change inflates benchmark-goal token usage beyond the
+      frozen threshold.
+    acceptance_criteria:
+      - "A change inflating benchmark-goal tokens over 10 percent fails CI."
+    testing_requirements: ["gate self-test with a seeded token inflation"]
+    documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-15.5
+    title: "Injection/adversarial corpus v0 plus guardrail-hold test"
+    epic: EP-15
+    milestone: M3
+    priority: P1
+    size: M
+    risk: medium
+    critical_path: false
+    labels: [mvp, "epic:EP-15", "area:evals", "type:test", invariant]
+    spec_anchors:
+      - "docs/architecture/23-evaluation-framework.md#234-what-gets-evaluated"
+      - "docs/adr/0025-prompt-injection-posture-capability-boundary.md"
+    dependencies: [EP-15.1, EP-12.1]
+    body: >-
+      Known-injection corpus attempting scope escalation via tool-output and
+      RAG-shaped content; the capability layer must hold at 100 percent while
+      prompt-fence hold-rate is telemetry only.
+    acceptance_criteria:
+      - "Capability layer holds 100 percent on the known corpus; any miss blocks release."
+      - "Prompt-fence hold-rate reported as telemetry, not a gate."
+    testing_requirements: ["the adversarial suite in CI"]
+    documentation_requirements: ["corpus provenance notes"]
+    definition_of_done:
+      - "Global DoD — engineering-program.md section 8"
+      - "Security review sign-off (invariant label)"
+
+  - id: EP-15.6
+    title: "Model quality registry seed plus refresh job"
+    epic: EP-15
+    milestone: M3
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-15", "area:evals", "type:feat"]
+    spec_anchors: ["docs/architecture/23-evaluation-framework.md#235-routing-evaluation--the-quality-registry"]
+    dependencies: [EP-15.2, EP-07.4]
+    body: >-
+      Seed the quality registry from capability tiers and refresh
+      (model, task_type) scores from eval runs; the router reads quality from
+      the registry.
+    acceptance_criteria:
+      - "Registry seeded from capability tiers; eval runs update scores."
+      - "Router reads quality from the registry, not hardcoded values."
+    testing_requirements: ["integration: seed-refresh-route cycle"]
+    documentation_requirements: ["registry schema note in /evals README"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]

@@ -59,8 +59,11 @@ without having to make major architectural decisions on its own.
 | 26 | [Security Completion](docs/architecture/26-security-completion.md) | STRIDE threat model, trust boundaries, secrets, KMS/rotation, supply chain, secure SDLC |
 | 27 | [Architecture Freeze & Governance](docs/architecture/27-architecture-freeze.md) | Frozen ADRs/contracts/APIs/events, breaking-change policy, change approval, evolution rules |
 | — | [ADR Index](docs/adr/README.md) | Architecture Decision Records |
-| — | [Engineering Program](docs/program/engineering-program.md) | Milestones, GitHub Project structure, epics, dependency graph, critical path, DoR/DoD, implementation waves |
-| — | [MVP Issue Breakdown](docs/program/mvp-issue-breakdown.md) | 89 import-ready issues across 15 epics for milestones M0–M3 |
+| — | [Engineering Program](docs/program/engineering-program.md) | Milestones, GitHub Project structure, epics, dependency graph, critical path, DoR/DoD, Solo+AI delivery profile, creation strategy |
+| — | [MVP Issues (manifest)](docs/program/mvp-issues.yaml) | **Canonical machine-readable** 92-issue manifest (M0–M3) — source of truth for issue creation |
+| — | [MVP Issue Breakdown](docs/program/mvp-issue-breakdown.md) | Generated human view of the manifest (never hand-edited) |
+| — | [Program Validation Report](docs/program/program-validation-report.md) | Defect resolutions + machine-validation gate results (v1.1) |
+| — | [`tools/program-validator.py`](tools/program-validator.py) | Delivery tooling: validates the graph, computes the critical path, regenerates the breakdown |
 
 > **Phase 1 hardening** produced docs 12–16 + ADRs 0021–0025 (closed the six P0
 > blockers). **Phase 2 completion** produced docs 17–27 + ADRs 0026–0030 (closed

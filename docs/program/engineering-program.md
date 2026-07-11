@@ -1,37 +1,54 @@
-# PabloAI — Engineering Program
+# PabloAI — Engineering Program (v1.1, corrected)
 
 **Purpose:** transform the frozen architecture (docs 01–27, ADRs 0001–0030,
 [Architecture Freeze §27](../architecture/27-architecture-freeze.md)) into an
 executable delivery program: GitHub milestones, project structure, epics,
-dependencies, critical path, Definition of Ready/Done, and implementation order.
+dependencies, critical path, Definition of Ready/Done, implementation order, and
+delivery profiles.
+
+**v1.1** applies the Delivery Program Correction Sprint: six confirmed defects
+resolved, the full 92-issue graph machine-validated. See the
+[Program Validation Report](program-validation-report.md).
 
 **Ground rules:**
-- **The architecture is frozen.** Nothing in this program introduces or changes an
+- **The architecture is frozen.** Nothing here introduces or changes an
   architectural decision. Every epic and issue traces to a spec section or ADR.
   A work item that would touch a frozen element must follow the
   [change-approval process §27.6](../architecture/27-architecture-freeze.md#276-change-approval-process)
   — it is *not* schedulable until that trail exists.
 - Milestones reuse the frozen **M0–M9** gates from
   [Roadmap §36](../architecture/10-roadmap.md#36-milestones-definition-of-done-gates).
-- Implementation order follows the frozen 12-step sequence in
-  [Roadmap §37](../architecture/10-roadmap.md#37-implementation-order), refined to
-  epic granularity.
-- The full MVP issue list is in
-  [mvp-issue-breakdown.md](mvp-issue-breakdown.md).
+- Issue-level sequencing is a **documented delivery-level refinement** of the
+  frozen Roadmap §37 order — see [§6](#6-implementation-order-waves) for the
+  explicit deviation and its justification (DEFECT-3 correction).
+
+## Program tooling (source of truth)
+
+| Artifact | Role |
+|---|---|
+| [`mvp-issues.yaml`](mvp-issues.yaml) | **Canonical machine-readable manifest** — the only place issues are edited |
+| [`mvp-issue-breakdown.md`](mvp-issue-breakdown.md) | **Generated** human view — never hand-edited |
+| [`../../tools/program-validator.py`](../../tools/program-validator.py) | Delivery tooling (not product code): validates the graph, computes the critical path, regenerates the Markdown |
+
+Change workflow: edit the YAML → `python3 tools/program-validator.py cp --write`
+→ `gen-md` → `validate` (must PASS V1–V11) → commit. The validator enforces:
+unique IDs, no missing dependencies, **no cycles**, no later-milestone
+dependencies, valid gate issues, size limits (XL banned), testable-AC presence,
+spec anchors that resolve, computed critical-path flags, and byte-exact
+Markdown/manifest sync — so counts can never drift again.
 
 ---
 
 ## 1. GitHub Milestones
 
 Create these ten milestones verbatim. **MVP = M0–M3.** V1 = M4–M7. V2 = M8–M9.
-Only M0–M3 are populated with issues now (per the roadmap's "build for the next
-quarter" principle); M4+ epics exist as placeholders and are broken down when MVP
-exits.
+Only M0–M3 are populated with issues (per the roadmap's "build for the next
+quarter" principle); M4+ epics are placeholders broken down at MVP exit.
 
 | Milestone | Title | Exit criteria (Definition of Done gate, from §36) |
 |---|---|---|
 | **M0** | Foundations | Repo + CI live; the 5 contracts defined **with conformance suites**; local `docker compose` stack boots with seed data and no cloud keys |
-| **M1** | Single-agent slice | One goal runs end-to-end through one agent with **streaming, tracing, and cost recorded**; synthetic probe green |
+| **M1** | Single-agent slice | **One goal runs end-to-end through one agent** with **streaming, tracing, and cost recorded**; synthetic probe green |
 | **M2** | Routing & multi-provider | ≥3 providers (Anthropic, OpenAI, Ollama) behind the contract; policy routing + failover pass conformance **and chaos tests** |
 | **M3** | Multi-agent (MVP exit) | Planner decomposes to a validated DAG; Research + Coding agents execute; agent-as-tool works within loop/budget guards; **all four invariants green** |
 | M4 | Memory & RAG | Long-term memory recall + hybrid RAG with citations pass eval thresholds (§23.6) |
@@ -41,7 +58,18 @@ exits.
 | M8 | Scale (cells) | Two-cell deploy with tenant routing + residency; load test at §16 targets |
 | M9 | Extensibility & marketplace | Third-party plugin authored via SDK, published, installed, run sandboxed & metered |
 
-**Invariant gates apply to every milestone** ([Overview §4](../architecture/01-overview.md#4-non-functional-requirements)):
+**DEFECT-2 correction:** M1 now genuinely satisfies its frozen gate. The former
+plan ran an "agent-less turn" at M1 and deferred the Agent Runtime to M2, which
+did not meet "through one agent." The runtime was split: **EP-10.1 (minimal agent
+runtime)** and **EP-10.2 (Assistant agent v0 — a real, tool-less `Agent`
+implementation)** are now **M1**, and the orchestrator (EP-09.5) dispatches to
+them. Tool-calling, delegation, and the FR-6 agents (Research, Coding) remain
+M2/M3 as EP-10.3–10.6. The frozen exit criterion is unchanged and now literally
+reachable: `POST /v1/goals → orchestrator → Assistant agent → router → provider`,
+streamed over SSE, traced, and cost-recorded.
+
+**Invariant gates apply to every milestone**
+([Overview §4](../architecture/01-overview.md#4-non-functional-requirements)):
 sandboxed untrusted execution, zero cross-tenant access, every model/tool call
 audited & cost-attributed, core never imports a concrete provider/tool/agent.
 A milestone cannot close with an invariant red — no exceptions.
@@ -50,7 +78,7 @@ A milestone cannot close with an invariant red — no exceptions.
 
 ## 2. GitHub Projects structure
 
-One **Project (v2)**: **“PabloAI Delivery”** — a single source of truth across
+One **Project (v2)**: **"PabloAI Delivery"** — a single source of truth across
 milestones (multiple projects fragment the dependency picture).
 
 ### Custom fields
@@ -61,70 +89,95 @@ milestones (multiple projects fragment the dependency picture).
 | `Epic` | single-select | EP-01 … EP-15 (+V1 placeholders EP-16 … EP-23) |
 | `Milestone` | milestone | M0–M9 |
 | `Area` | single-select | contracts · core · agents · tools · providers · memory · knowledge · platform · api · events · prompts · evals · deploy · docs *(mirrors the monorepo layout, [§25.1](../architecture/25-developer-experience.md#251-repository-layout))* |
-| `Size` | single-select | XS (≤½d) · S (1d) · M (2–3d) · L (1wk) · XL (needs split — not schedulable) |
-| `Priority` | single-select | P0 (critical path) · P1 (milestone-required) · P2 (nice-to-have) |
-| `Risk` | single-select | low · medium · high (high ⇒ spike first) |
-| `CP` | checkbox | on the critical path (§5) |
+| `Size` | single-select | XS (≤½d) · S (1d) · M (2–3d) · L (1wk; session plan required) — **XL banned by the validator** |
+| `Priority` | single-select | **P0 = live emergency/blocker only** · P1 = milestone-required (default) · P2 = milestone-flexible |
+| `Risk` | single-select | low · medium · high (high ⇒ spike or session plan first) |
+| `CP` | checkbox | on the **computed** critical path (§5) — set from the manifest, not by hand |
+
+*(v1.1 change: `Priority` no longer aliases the critical path — CP is a computed
+graph property carried in its own field; priority expresses scheduling intent.)*
 
 ### Views
 
-1. **Board** — by `Status`, filtered to current milestone (daily standup view).
-2. **Table by Epic** — grouped by `Epic`, sorted by dependency order (planning view).
-3. **Roadmap** — items on a timeline by `Milestone` (stakeholder view).
-4. **Critical Path** — filter `CP = true`, sorted by order (the "is MVP on track?" view).
-5. **Blocked** — filter `Status = Blocked` (unblocking is the tech lead's first job daily).
+1. **Board** — by `Status`, filtered to current milestone (the working view).
+2. **Table by Epic** — grouped by `Epic`, sorted by dependency order (planning).
+3. **Roadmap** — items by `Milestone` (stakeholder view; sequence, not dates).
+4. **Critical Path** — filter `CP = true` (the "is the milestone on track?" view).
+5. **Blocked** — filter `Status = Blocked` (unblocking is the TPM's first daily job).
 
 ### Automation & labels
 
 - Item added → `Status: Backlog`; PR linked → `In Review`; PR merged → `Done`.
 - Labels: `epic:EP-NN`, `area:*`, `type:feat|test|infra|docs|spike`,
-  `mvp`, `invariant` (touches one of the four invariants → mandatory security review),
-  `frozen-element` (touches §27.2–27.5 → change-approval process required).
+  `mvp`, `invariant` (touches one of the four invariants → mandatory security
+  review), `frozen-element` (touches §27.2–27.5 → change-approval process
+  required).
 
 ---
 
 ## 3. Epics
 
 Every epic names its **spec anchor** — the frozen source it implements. MVP epics
-(EP-01–EP-15) are broken into issues; V1 epics (EP-16+) are placeholders.
+(EP-01–EP-15) are fully broken down in the manifest; V1 epics (EP-16+) are
+placeholders. *(Counts below are reproduced from the validated manifest — the
+generated breakdown's summary table is the authoritative copy.)*
 
-| Epic | Name | Spec anchor | Milestone | Issues |
+| Epic | Name | Spec anchor | Milestones | Issues |
 |---|---|---|---|---|
 | **EP-01** | Foundations & Developer Experience | §25, §31 CI/CD | M0 | 6 |
 | **EP-02** | Core Contracts & Conformance | §12, ADR-0024 | M0 | 7 |
-| **EP-03** | Event Spine (bus, outbox, registry) | §19, ADR-0003/0028 | M0–M1 | 5 |
+| **EP-03** | Event Spine | §19, ADR-0003/0028 | M0–M1 | 5 |
 | **EP-04** | Data & Tenancy | §17, ADR-0026 | M0–M1 | 6 |
-| **EP-05** | IAM & Authorization | §17–18 (doc 04), ADR-0009 | M1 | 5 |
+| **EP-05** | IAM & Authorization | doc 04 §17, ADR-0009 | M1–M3 | 6 |
 | **EP-06** | API Gateway & Streaming | §18, ADR-0027 | M1 | 7 |
 | **EP-07** | Model Providers & Router | §12.6, §28, ADR-0014 | M1–M2 | 8 |
 | **EP-08** | Prompt & Context Assemblers | §20–21, ADR-0029 | M1–M2 | 6 |
 | **EP-09** | Orchestrator, Session & Working Memory | §14, ADR-0022 | M1 | 6 |
-| **EP-10** | Agent Runtime & First Agents | §12.8, §10 | M1–M3 | 5 |
+| **EP-10** | Agent Runtime & First Agents | §12.8, §10 | M1–M3 | 7 |
 | **EP-11** | Planning Engine | §13, ADR-0021 | M3 | 7 |
 | **EP-12** | Tools, MCP & Effect Ledger (minimal) | §12.7, §15, ADR-0023 | M3 | 6 |
 | **EP-13** | Cost & Metering | §24, ADR-0014 | M1–M3 | 4 |
-| **EP-14** | Observability | §22 (doc 05), ADR-0013 | M1 | 5 |
+| **EP-14** | Observability | doc 05, ADR-0013 | M1–M2 | 5 |
 | **EP-15** | Evals & Quality Gates | §23, ADR-0017 | M2–M3 | 6 |
-| EP-16 | Long-term Memory & Consolidation | §13 (doc 03), ADR-0006 | M4 | V1 |
-| EP-17 | Knowledge & RAG | §14 (doc 03), ADR-0007 | M4 | V1 |
+| EP-16 | Long-term Memory & Consolidation | doc 03 §13, ADR-0006 | M4 | V1 |
+| EP-17 | Knowledge & RAG | doc 03 §14, ADR-0007 | M4 | V1 |
 | EP-18 | Sandboxes & Egress Broker | ADR-0011, §18.2 | M5 | V1 |
 | EP-19 | Durable Workflows & Scheduler | ADR-0016, §15 full | M7 | V1 |
 | EP-20 | Broker Extraction (NATS) & Multi-node | ADR-0003 | M7 | V1 |
-| EP-21 | Plugin SDK & Registry | §26–27 (doc 06) | M9 | V2 |
-| EP-22 | Operational Readiness (SLOs, DR drills) | §22 (doc 22) | M6+ | V1 |
+| EP-21 | Plugin SDK & Registry | doc 06 §26–27 | M9 | V2 |
+| EP-22 | Operational Readiness (SLOs, DR drills) | doc 22 | M6+ | V1 |
 | EP-23 | Security Completion (KMS, supply chain) | §26, ADR-0030 | M5–M6 | V1 |
 
-**MVP total: 89 issues across 15 epics** (full breakdown in
-[mvp-issue-breakdown.md](mvp-issue-breakdown.md)).
+**MVP total: 92 issues** — M0: 20 · M1: 31 · M2: 16 · M3: 25 (validated counts).
+
+**v1.1 structural changes (DEFECT-1/-2 corrections):**
+- **EP-05.4 split** — the old issue depended on the tool runtime (EP-12.1) while
+  EP-12.1 depended on it: a cycle. Now: **EP-05.4** is the standalone
+  capability-token *library* (mint/verify, no runtime dependency) and the new
+  **EP-05.6** is the end-to-end enforcement + adversarial test, depending on both
+  the library and the tool runtime. The graph is acyclic (machine-verified).
+- **EP-10 restructured 5 → 7 issues** — minimal runtime (10.1) + Assistant agent
+  v0 (10.2) moved to **M1**; tool-calling loop (10.3) is M3 (it needs the tool
+  runtime, which is M3); Research (10.4), Coding (10.5), conformance (10.6) M3;
+  worker pool (10.7) M2.
 
 Note on the effect ledger: the *full* ledger + reconciliation belongs to M7
-(EP-19), but the **minimal two-phase guard** ships in MVP (EP-12) because the Tool
-conformance suite ([§12.10](../architecture/12-core-contracts.md#1210-conformance-requirements))
-requires `Effectful` dedupe from day one. This mirrors the spec, not a new decision.
+(EP-19), but the **minimal two-phase guard** ships in MVP (EP-12.4) because the
+Tool conformance suite ([§12.10](../architecture/12-core-contracts.md#1210-conformance-requirements))
+requires `Effectful` dedupe from day one. This mirrors the spec, not a new
+decision. Likewise, **EP-10.2 (Assistant agent v0)** is delivery scaffolding
+required by the frozen M1 gate itself, not a new architectural agent — the FR-6
+roster (Planner, Research, Coding) is unchanged and lands in M3.
 
 ---
 
 ## 4. Dependency graph
+
+Epic-level view. **The issue-level graph in
+[`mvp-issues.yaml`](mvp-issues.yaml) is the authoritative, machine-validated,
+acyclic graph** — an epic-level rollup can show apparent two-way links (e.g.,
+EP-09.2 → EP-10.1 → EP-09.5 interleaves EP-09 and EP-10) that are acyclic at
+issue granularity.
 
 ```mermaid
 flowchart TB
@@ -136,15 +189,16 @@ flowchart TB
     EP04 --> EP09
     EP02 --> EP07[EP-07 Providers & Router]
     EP05 --> EP06[EP-06 API & Streaming]
-    EP09 --> EP06
     EP02 --> EP08[EP-08 Prompt/Context Assemblers]
     EP07 --> EP10[EP-10 Agent Runtime & Agents]
     EP08 --> EP10
-    EP09 --> EP10
+    EP09 <--> EP10
+    EP10 --> EP06
     EP02 --> EP12[EP-12 Tools/MCP/Ledger-min]
     EP05 --> EP12
     EP10 --> EP11[EP-11 Planning Engine]
     EP12 --> EP11
+    EP12 --> EP10
     EP03 --> EP13[EP-13 Cost & Metering]
     EP07 --> EP13
     EP03 --> EP14[EP-14 Observability]
@@ -159,76 +213,108 @@ flowchart TB
 Structural rules the graph encodes:
 - **Nothing precedes contracts** (EP-02): every other epic implements or consumes
   them (the narrow waist, ADR-0002/0024).
-- **State before features**: data/tenancy (EP-04) precedes anything that persists;
-  isolation exists before user data does (Roadmap §37 rule 5).
-- **Tools before Planner** (EP-12 → EP-11): the Planner plans *over* the tool/agent
-  catalog (§13.3); it cannot be validated against an empty catalog.
-- **Cross-cutting epics (EP-13/14/15) start early and never finish** — they attach
-  acceptance criteria to every milestone rather than being a phase (Roadmap §37,
-  "cross-cutting from day one").
+- **State before user data**: data/tenancy (EP-04) precedes anything that
+  persists — required by Roadmap §37's own rule 5 (see §6).
+- **Tools before Planner** (EP-12 → EP-11): the Planner plans *over* the
+  tool/agent catalog (§13.3); it cannot be validated against an empty catalog.
+- **A real agent inside M1** (EP-10.1/10.2): required by the frozen M1 gate
+  (DEFECT-2).
+- **Cross-cutting epics (EP-13/14/15) start early and never finish** — they
+  attach acceptance criteria to every milestone rather than being a phase.
 
 ---
 
 ## 5. Critical path
 
-The longest dependency chain to MVP exit — slippage here slips M3 one-for-one.
-Issues on it are flagged `CP` / `P0` in the project.
+**Computed, not hand-picked** (v1.1 change): the validator derives the critical
+path as the union of maximum-weight dependency chains (size-weighted: XS=0.5d,
+S=1d, M=2.5d, L=5d) ending at each milestone's **gate issues** (declared in the
+manifest). Result: **45 of 92 issues** carry the `CP` flag; the manifest is the
+authoritative list and `validate` fails if flags drift from the graph.
+
+The two heaviest chains (serialized working days, from the validator):
 
 ```
-EP-01.3 local stack
-  → EP-02.1 shared types (RequestContext/errors/streaming)
-  → EP-02.5–6 conformance suites
-  → EP-03.3 outbox  ∥  EP-04.2–3 core schema + RLS
-  → EP-09.2 blackboard (OCC MemoryStore)
-  → EP-07.1 first provider (Anthropic) + EP-07.4 router core
-  → EP-08.1–2 prompt assembler (minimal)
-  → EP-06.3–4 goal submit + SSE stream          ⇒ **M1 gate**
-  → EP-07.2–3 remaining providers + EP-07.5 failover  ⇒ **M2 gate**
-  → EP-10.1 agent runtime loop
-  → EP-12.1–2 tool runtime + native tools
-  → EP-11.1–5 plan schema → validators → DAG scheduler
-  → EP-11.6–7 re-planning + termination caps    ⇒ **M3 gate / MVP exit**
+M1 gate (≈32d):  EP-01.1 → EP-02.1 → EP-02.2 → EP-02.5 → EP-02.6
+                 → EP-07.1 → EP-07.4 → EP-10.1 → EP-09.5 → EP-06.3 → EP-06.4
+M3 gate (≈34.5d): …same trunk… → EP-10.1 → EP-10.3 → EP-11.5 → EP-11.7
 ```
 
-**Watch items on the path** (from the Phase-2 validation, RES-5): the prompt
-assembler (EP-08) and blackboard (EP-09.2) are *new* components with no
-off-the-shelf fallback — schedule them first within their milestone and staff them
-with the strongest people. **Off-path parallel lanes** (can absorb more engineers
-without contention): EP-05 IAM, EP-13 cost, EP-14 observability, EP-15 evals,
-EP-04.5–6 partitioning/isolation-tests.
+**Watch items** (novel components on the path, per the Phase-2 validation RES-5):
+the prompt assembler (EP-08.2), the OCC blackboard (EP-09.2), the router core
+(EP-07.4), and the agent runtime (EP-10.1). Under the Solo + AI profile (§9)
+these get a session plan before implementation. **Off-path lanes** that can
+proceed while a CP item is in review: EP-14 observability, EP-13 cost, EP-04.5–6,
+EP-06.5–6, EP-15 datasets.
 
 ---
 
-## 6. Definition of Ready (DoR)
+## 6. Implementation order (waves)
 
-An issue may move `Backlog → Ready` only when **all** hold:
+Waves map 1:1 to milestones; a wave *starts* when its critical-path predecessor
+is demo-able, not perfect.
 
-1. **Spec-anchored** — links the exact section/ADR it implements. An issue that
-   cannot cite its spec is either mis-scoped or requires the freeze process (§27.6);
-   both mean *not ready*.
-2. **Acceptance criteria are testable** — phrased as observable behaviour
-   (conformance case, integration assertion, or eval threshold), not "works".
-3. **Contract impact stated** — touches a frozen element? Then labelled
-   `frozen-element` and the §27.6 trail exists *before* scheduling.
-4. **Test/eval impact stated** — which suites (unit/contract/integration/eval) it
-   adds or must keep green.
-5. **Dependencies resolved or explicitly accepted** — all `blocked-by` issues are
-   Done, or the tech lead has approved parallel work behind an interface stub.
-6. **Sized S–L** — XL must be split; unsized is unschedulable.
-7. **Security/privacy screen** — `invariant`-labelled issues have a named security
-   reviewer up front.
+| Wave | Milestone | Issues | Exit demo |
+|---|---|---|---|
+| **W1** | M0 | 20 | Compose stack boots (infra checks only — DEFECT-4); conformance suites run against stubs; outbox round-trips an event atomically |
+| **W2** | M1 | 31 | **A real goal streams end-to-end through the Assistant agent** (runtime → router → Anthropic) with trace + cost recorded — the frozen M1 gate, literally |
+| **W3** | M2 | 16 | Kill a provider mid-stream → automatic failover across 3 providers; routing modes demonstrable; eval gate blocks a seeded regression |
+| **W4** | M3 | 25 | Journey J1 ("research and summarize") runs: Planner → validated DAG → Research + Coding agents → tools → budget-capped, streamed, fully traced; all four invariants green |
 
-## 7. Definition of Done (DoD)
+### DEFECT-3 — implementation order is a documented refinement, not "verbatim"
 
-An issue may move to `Done` only when **all** hold
-(operationalizes [§25.8](../architecture/25-developer-experience.md#258-coding-standards--contribution-guide)):
+The v1.0 program claimed to follow Roadmap §37 *verbatim* while actually moving
+Data/Tenancy (EP-04) earlier than §37's ordinal position. That was an
+inconsistency of **claim**, not of engineering. We resolve it by telling the
+truth: the issue-level order is a **delivery-level refinement** of §37, required
+by concrete dependencies, and it does not violate any §37 *rule*.
+
+| Roadmap §37 step (frozen) | This program | Why the refinement is required |
+|---|---|---|
+| 1 Contracts + skeleton | W1 (EP-01/02) — same | — |
+| 2 Single-agent hot path | W2 (EP-06/07/09/10) | unchanged intent |
+| 5 Persistence & tenancy | **pulled into W1/W2 (EP-04 at M0–M1)** | The outbox (EP-03.3), seed (EP-01.5), sessions (EP-09.1) and working memory (EP-09.2) **cannot exist without the schema + RLS**. §37 step 5 is an *epic-ordinal*; its own **rule 5 ("persistence/tenancy before user data")** actually *demands* EP-04 land before any user data — which is exactly what we do. |
+| 3 Router · 4 Tools/MCP · 6 Memory/RAG · … | preserved in relative order (router W2, tools W4, memory/RAG deferred to M4) | §37 relative order intact |
+
+So §37's **rules** are all honored; only the *linear numbering* is refined for
+buildability. The program no longer claims "verbatim." No architectural decision
+changes.
+
+---
+
+## 7. Definition of Ready (DoR)
+
+An issue may move `Backlog → Ready` only when **all** hold (the validator checks
+the mechanical ones; the TPM checks the rest):
+
+1. **Spec-anchored** — `spec_anchors` cite an existing section/ADR (validator V9).
+   An issue that cannot cite its spec is mis-scoped or needs the §27.6 freeze
+   process; either way it is *not ready*.
+2. **Testable acceptance criteria** — ≥1 criterion phrased as observable behaviour
+   (conformance case, integration assertion, eval threshold); validator V8 checks
+   presence, the TPM checks quality.
+3. **Contract impact stated** — touches a frozen element? Then `frozen-element`
+   label + the §27.6 trail exists *before* scheduling.
+4. **Test/eval impact stated** — `testing_requirements` names the suites it adds
+   or must keep green.
+5. **Dependencies resolved or explicitly accepted** — every `dependencies` entry is
+   Done, or the owner accepts working behind an interface stub.
+6. **Sized XS–L** — `L` carries a session plan (§9); `XL` is rejected by the
+   validator (V7). Unsized is unschedulable.
+7. **Security/privacy screen** — `invariant`-labelled issues have a named reviewer
+   before work starts.
+
+## 8. Definition of Done (DoD) — the global DoD every issue references
+
+An issue may move to `Done` only when **all** hold (operationalizes
+[§25.8](../architecture/25-developer-experience.md#258-coding-standards--contribution-guide)):
 
 1. Acceptance criteria demonstrably met (test or recorded demo linked in the PR).
 2. **Tests:** unit + affected conformance/integration suites green; coverage
    ratchet not lowered.
 3. **Evals:** if AI-affecting (prompt/model/routing/retrieval), the CI eval gate
    and **cost-regression gate** pass (§23.7).
-4. **Four invariants green** — the isolation, sandbox, audit/cost-attribution, and
+4. **Four invariants green** — isolation, sandbox, audit/cost-attribution, and
    no-vendor-imports checks pass in CI.
 5. **Observability wired** — new hot paths emit traces, metrics, cost events, and
    catalogued events (§19); no P1 data in logs (scrub test).
@@ -240,32 +326,147 @@ An issue may move to `Done` only when **all** hold
 
 ---
 
-## 8. Implementation order (waves)
+## 9. Delivery Profile A — Solo + AI (primary)
 
-Refines the frozen 12-step order (Roadmap §37) into staffable waves. Waves overlap;
-a wave *starts* when its critical-path predecessor is demo-able, not perfect.
+**This is the real delivery setup and the primary profile.** The 4–5-engineer
+profile (§10) is retained only as a secondary sizing reference.
 
-| Wave | Content (epics) | Milestone | Exit demo |
+### Roster & responsibilities
+
+| Role | Who | Responsibility | Must NOT |
 |---|---|---|---|
-| **W1** | EP-01 all · EP-02 all · EP-03.1–3 · EP-04.1–4 | **M0** | Compose stack boots; conformance suites run against a stub provider; outbox round-trips an event |
-| **W2** | EP-07.1+4 · EP-08.1–2 · EP-09 all · EP-05.1–3 · EP-06 all · EP-14.1–3 · EP-13.1 | **M1** | A real goal streams end-to-end through one agent-less turn with trace + cost recorded |
-| **W3** | EP-07.2–3+5–8 · EP-08.3–6 · EP-15.1–3 · EP-05.4–5 · EP-04.5–6 · EP-14.4–5 | **M2** | Kill a provider mid-stream → automatic failover; routing modes demonstrable; eval gate blocks a seeded regression |
-| **W4** | EP-10 all · EP-12 all · EP-11 all · EP-13.2–4 · EP-15.4–6 | **M3** | "Research and summarize" (journey J1) runs: Planner → DAG → Research+Coding agents → tools → budget-capped, streamed, fully traced |
-| W5+ | EP-16–EP-23 broken down at MVP exit | M4–M9 | Per V1/V2 roadmap |
+| **Project Owner** | one human | Approves milestone entry/exit; owns scope; final say on any `frozen-element` change; merges | — |
+| **Architecture escalation/review** | Claude Opus | Reviews any proposed frozen-element change; adjudicates spec ambiguity; approves ADR supersessions | Write feature code |
+| **Technical Program Manager** | Fable | Maintains the manifest + validator; sequences issues; enforces WIP/DoR/DoD; runs milestone checkpoints; writes issue bodies | Change architecture |
+| **Implementation engineer** | Claude Sonnet 5 | Implements exactly one Ready issue at a time against its AC; writes tests; opens the PR | Start un-Ready work; touch frozen elements; exceed issue scope |
+| **Independent review & test** | separate AI pass | Reviews the PR against AC + DoD; runs conformance/eval/security gates; adversarial testing | Approve its own implementation |
 
-Sequencing rationale is the frozen one (§37): contracts and the walking skeleton
-first, hot path with one agent before many, router before multi-agent, tools before
-Planner, persistence/tenancy before user data, cross-cutting concerns inside every
-wave's DoD rather than deferred.
+### WIP & flow limits (hard)
+
+- **WIP = 1**: exactly **one implementation issue In Progress** at any time.
+- **Review = max 1**: at most **one issue In Review**. If an issue is In Review,
+  the engineer may *start* the next Ready issue only if it is **not** blocked by
+  the one in review; otherwise flow stops until review clears.
+- **No batching** of unrelated issues into one PR (one issue ⇒ one PR).
+- A `Blocked` issue returns to the top of the TPM's queue; unblocking precedes new
+  work.
+
+### Task-session sizing (matches issue Size)
+
+The unit of work is a **focused implementation session** (one Sonnet 5 context):
+
+| Size | Session budget | Rule |
+|---|---|---|
+| XS/S | 1 session | implement + tests + PR in one pass |
+| M | 1–2 sessions | may split "implement" and "harden/tests" |
+| L | **session plan required before Ready** | TPM decomposes into an ordered checklist of session-sized steps in the issue body; each step ends green |
+| XL | **banned** | validator rejects; must be re-split in the manifest |
+
+High-`risk` issues (esp. the §5 watch items) get a **spike session first**
+(labelled `type:spike`, timeboxed) to de-risk before the implementation session.
+
+### Escalation rules
+
+1. **Spec ambiguity** → engineer stops, TPM frames the question, **Opus** rules;
+   the resolution is recorded (issue comment; ADR only if it's a real decision).
+2. **A required change touches a frozen element** → **stop**; TPM opens a §27.6
+   change request; Opus + Owner must approve *before* any code. No frozen-element
+   edits inside a feature PR, ever.
+3. **Repeated CI/eval-gate failure (3×)** on the same issue → escalate to Opus for
+   design review rather than forcing the fix.
+4. **Blocked > one session** → TPM re-sequences; never work around a block by
+   violating a dependency.
+
+### Architecture-change rules (restated for this profile)
+
+- The architecture is **frozen**. Sonnet 5 implements to spec; it does not design.
+- Any deviation discovered as necessary during implementation is an **escalation
+  (rule 2)**, not a unilateral change — the program contains **zero** issues that
+  modify a frozen decision, and that property is maintained.
+
+### Milestone planning without false calendar promises
+
+- Milestones are sequenced by **dependency and gate**, **not dates**. The program
+  publishes **no calendar deadlines** (a solo+AI cadence is too variable to
+  promise dates honestly).
+- Progress is measured by **issues Done / milestone** and **CP issues Done / CP
+  total**, both read from the board.
+- The size-weighted critical path (M3 ≈ 34.5 serialized "ideal days" at §5) is a
+  **relative sizing signal**, not a delivery date.
+
+### Checkpoints (mandatory gate reviews)
+
+A checkpoint is a formal Owner+TPM(+Opus for exit) review at each milestone
+boundary. **The next milestone's issues are not created until the checkpoint
+passes** (ties into §11).
+
+| After | Checkpoint asserts |
+|---|---|
+| **M0** | Contracts + conformance suites exist and pass; local stack boots (infra); CI gates live; **manifest re-validates**; M1 issues reviewed for readiness |
+| **M1** | The frozen M1 gate is *literally demonstrated* (real agent, streamed, traced, cost-recorded); invariants green; M2 issues created |
+| **M2** | 3 providers + routing + failover under chaos; eval + cost gates blocking; M3 issues created |
+| **M3 (MVP exit)** | Planner→DAG→Research+Coding+agent-as-tool within guards; **all four invariants green**; full conformance + adversarial suites pass; V1 (M4) breakdown begins |
 
 ---
 
-## 9. Program-level risks (delivery, not architecture)
+## 10. Delivery Profile B — 4–5 engineers (secondary reference)
+
+Retained from v1.0 as a sizing reference only. With WIP≈4–5, the off-path lanes in
+§5 parallelize: contracts/data/event-spine (2 engineers) while providers/router
+and API/streaming proceed (2 engineers), cross-cutting (cost/obs/evals) folded into
+each PR's DoD. Rough capacity: ~92 issues × ~2.4 ideal-days ≈ **~220 ideal-days ≈
+one quarter for 4–5 engineers** — the roadmap's "foundation quarter." **Under the
+primary Solo + AI profile, throughput is WIP-bound, not headcount-bound; use
+issues-Done velocity, not this estimate, for forecasting.**
+
+---
+
+## 11. GitHub creation strategy (progressive — adopt it)
+
+**Recommendation: adopt progressive, milestone-gated creation.** Do **not** create
+all 92 issues up front.
+
+**Rationale.** (a) Under WIP=1 the engineer consumes issues slowly; a 92-issue
+backlog is noise that goes stale as learnings from M0/M1 refine later issues.
+(b) M1–M3 issue details legitimately sharpen after each checkpoint (e.g., the
+exact agent-runtime seams are clearer once M0's contracts are real). (c) The
+manifest is the durable backlog; GitHub issues are the *working set*. (d) It keeps
+the board honest — open issues map to reachable work.
+
+**Sequence:**
+1. **Now:** create labels, milestones **M0–M3**, and the Project v2 with its
+   fields/views (§2). *(Requires the GitHub UI or `gh`/API for Projects v2 —
+   see the note below.)*
+2. **Create only the 20 validated M0 issues** from the manifest.
+3. **Keep M1–M3 in `mvp-issues.yaml`** (already validated) — not yet as GitHub
+   issues.
+4. **After each milestone checkpoint (§9) passes**, re-run `validate`, then create
+   the next milestone's issues. Re-validation catches any refinement drift before
+   issues are minted.
+
+**Tooling note.** Issues + labels can be created via the GitHub MCP tools in this
+environment. **Milestones and Projects v2 boards are not creatable with the
+available MCP tools** — the Owner creates those in the UI (or via `gh`), then the
+TPM attaches `milestone:M0…M3` labels the manifest already carries. This is a
+one-time manual setup, called out honestly rather than assumed automatable.
+
+---
+
+## 12. Program-level delivery risks (not architecture)
 
 | Risk | Mitigation in this program |
 |---|---|
-| Critical-path novel components (assemblers, blackboard) slip | Front-loaded in W2; `CP` view; strongest staffing; spike issues allowed before sizing |
-| Conformance suites treated as "later" | They are M0 exit criteria — nothing merges a provider/tool/agent without them |
-| Cross-cutting epics starved by feature pressure | DoD items 4–5 make them unskippable per-PR, not a separate backlog |
-| Scope creep past MVP | Only M0–M3 populated; anything else needs a milestone re-plan, visible to all |
-| Freeze erosion under deadline | `frozen-element` label + §27.6 gate; the program contains **zero** issues that modify a frozen decision |
+| Critical-path novel components (assemblers, blackboard, router, runtime) slip | §5 watch list; spike-session-first for high-risk; strongest attention under WIP=1 |
+| Conformance suites treated as "later" | M0 exit criteria; nothing merges a provider/tool/agent without them |
+| Cross-cutting epics starved | DoD items 3–5 make them unskippable per-PR |
+| Scope creep past MVP | Only M0–M3 in the manifest; progressive creation; M4+ needs a checkpoint |
+| Freeze erosion under delivery pressure | `frozen-element` label + §27.6 gate + escalation rule 2; **zero** frozen-element-editing issues, validator-enforceable |
+| Count/graph drift | The validator (unique IDs, cycles, milestone order, CP, Markdown sync) blocks drift in CI |
+| Solo+AI context loss between sessions | Every issue is self-contained with AC + spec anchors + DoD; the manifest, not chat memory, is the source of truth |
+
+---
+
+*End of program. Issue detail lives in the validated
+[manifest](mvp-issues.yaml); the [generated breakdown](mvp-issue-breakdown.md) is
+its human view; the [validation report](program-validation-report.md) records the
+gate results.*
