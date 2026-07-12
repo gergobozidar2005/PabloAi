@@ -1,4 +1,20 @@
-# Delivery-program tooling
+# tools
+
+> **Two things share this directory, on purpose — read this first.**
+>
+> Per [§25.1 Repository layout](../docs/architecture/25-developer-experience.md#251-repository-layout),
+> `/tools` is the architecturally-specified product module for **first-party
+> `Tool` implementations + the MCP client** (the `Tool` contract,
+> [§12.7](../docs/architecture/12-core-contracts.md#127-contract-2--tool)).
+> Those land in a later epic (EP-12).
+>
+> Today, this directory also holds **repository delivery/development
+> tooling** — the scripts documented below — which predates that
+> architectural role and is explicitly **not PabloAI product code**. Both are
+> real Python packages under `/tools`; this README documents the
+> delivery/development half.
+
+## Delivery-program tooling
 
 Repository **delivery tooling** for the PabloAI engineering program — **not**
 PabloAI application/production code, and it declares **no application runtime
@@ -10,6 +26,16 @@ dependencies**. It validates and generates the delivery artifacts under
 - `test_program_validator.py` — fixture-based self-tests proving the validator
   fails on each defect class.
 - `requirements.txt` — the single dependency (PyYAML).
+
+## Repository development tooling
+
+- `check_module_boundaries.py` — AST-based, dependency-free lint enforcing the
+  cross-module import rule from
+  [§25.1](../docs/architecture/25-developer-experience.md#251-repository-layout)
+  ("a lint rule forbids cross-module imports of internals — only
+  contracts/public APIs"). Run: `python3 tools/check_module_boundaries.py`.
+- `test_check_module_boundaries.py` — self-tests, including seeded-violation
+  fixtures. Run: `python3 tools/test_check_module_boundaries.py`.
 
 ## Clean-environment setup & commands
 
