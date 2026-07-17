@@ -36,6 +36,30 @@ Every `struct` type exposes `to_wire()` / `from_wire()` for the wire rules
 (name-based fields, string enums, ADR-0024 unknown-field/unknown-enum
 tolerance).
 
+### Unknown-enum-value tolerance (ADR-0024)
+
+`ErrorInfo.from_wire()` tolerates an unrecognized `code` or `category`
+string (a value from a future SemVer-compatible version) rather than
+raising: both fall back to their respective catch-all member —
+`ErrorCode.INTERNAL` and `ErrorCategory.Internal`. A non-string `code` or
+`category` is a malformed field, not a forward-compatible unknown value,
+and still raises `ValueError` deterministically.
+
+### Enforced scalar invariants
+
+`Cost.amount` (`Micros`), `ErrorInfo.retryAfter` (`DurationMs`), and
+`TokenUsage`'s `input`/`output`/`cachedInput` fields validate on
+construction (`__post_init__`, so direct construction and `from_wire()`
+enforce identical rules):
+
+- always rejected: `float`, `bool` (Python's `bool` is an `int` subclass).
+- `ErrorInfo.retryAfter` is additionally rejected if negative — §12.1
+  states `DurationMs` is explicitly "non-negative milliseconds".
+- `Cost.amount` and `TokenUsage` counts accept negative values: §12.1
+  states `Micros` "avoids float" but, unlike `DurationMs`, does not state a
+  sign constraint, and the same is true for the `int32` token-count
+  fields — no such constraint is invented here.
+
 ### `BudgetHandle` and `Capability` — interface stubs
 
 `RequestContext.budget: BudgetHandle` and `RequestContext.capabilities:
