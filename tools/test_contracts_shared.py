@@ -516,6 +516,252 @@ def test_error_info_is_immutable():
     _raises(dataclasses.FrozenInstanceError, lambda: setattr(info, "message", "y"))
 
 
+# ─────────── unknown ErrorCategory tolerance (ADR-0024 ignore-unknown rule,
+# review MAJOR-1: was previously an uncaught ValueError, inconsistent with
+# the existing tolerant ErrorCode parsing) ────────────────────────────────
+_TID = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+
+
+def test_known_error_categories_round_trip_unchanged():
+    for category in shared.ErrorCategory:
+        info = shared.ErrorInfo(
+            code=shared.ErrorCode.INTERNAL,
+            category=category,
+            retryable=True,
+            message="x",
+            traceId=shared.TraceId(_TID),
+        )
+        round_tripped = shared.ErrorInfo.from_wire(info.to_wire())
+        assert round_tripped.category is category
+        assert info.to_wire()["category"] == category.value
+
+
+def test_unknown_error_category_falls_back_to_internal():
+    d = {
+        "code": "INTERNAL",
+        "category": "SOME_FUTURE_CATEGORY_NOT_YET_DEFINED",
+        "retryable": True,
+        "message": "x",
+        "traceId": _TID,
+    }
+    info = shared.ErrorInfo.from_wire(d)
+    assert info.category is shared.ErrorCategory.Internal
+
+
+def test_unknown_error_category_tolerated_in_nested_cause():
+    d = {
+        "code": "INTERNAL",
+        "category": "Internal",
+        "retryable": True,
+        "message": "wrapper",
+        "traceId": _TID,
+        "cause": {
+            "code": "PROVIDER_ERROR",
+            "category": "SOME_FUTURE_CATEGORY",
+            "retryable": False,
+            "message": "upstream",
+            "traceId": _TID,
+        },
+    }
+    info = shared.ErrorInfo.from_wire(d)
+    assert info.cause.category is shared.ErrorCategory.Internal
+    assert info.cause.code is shared.ErrorCode.PROVIDER_ERROR
+
+
+def test_unknown_error_category_alongside_unknown_fields_both_tolerated():
+    d = {
+        "code": "INTERNAL",
+        "category": "SOME_FUTURE_CATEGORY",
+        "retryable": True,
+        "message": "x",
+        "traceId": _TID,
+        "notPartOfTheContractYet": {"nested": "junk"},
+    }
+    info = shared.ErrorInfo.from_wire(d)
+    assert info.category is shared.ErrorCategory.Internal
+    assert info.message == "x"
+
+
+def test_known_error_code_and_category_behaviour_unchanged_by_category_fallback():
+    d = {
+        "code": "NOT_FOUND",
+        "category": "Client",
+        "retryable": False,
+        "message": "missing",
+        "traceId": _TID,
+    }
+    info = shared.ErrorInfo.from_wire(d)
+    assert info.code is shared.ErrorCode.NOT_FOUND
+    assert info.category is shared.ErrorCategory.Client
+
+
+def test_error_category_non_string_wire_value_fails_deterministically():
+    """A malformed (non-string) category is a corrupt field, not a
+    forward-compatible unknown value, and must not be silently swallowed
+    into the Internal fallback."""
+    d = {"code": "INTERNAL", "category": 123, "retryable": True, "message": "x", "traceId": _TID}
+    _raises(ValueError, lambda: shared.ErrorInfo.from_wire(d))
+
+
+def test_unknown_error_category_tolerance_is_mutation_sensitive():
+    """Fails if the tolerant category parser is removed / replaced with a
+    direct ErrorCategory(...) call."""
+    d = {"code": "INTERNAL", "category": "NOT_A_REAL_CATEGORY", "retryable": True,
+         "message": "x", "traceId": _TID}
+    try:
+        info = shared.ErrorInfo.from_wire(d)
+    except ValueError:
+        raise AssertionError(
+            "ErrorInfo.from_wire raised on an unknown ErrorCategory — "
+            "the ADR-0024 ignore-unknown fallback appears to have been removed"
+        )
+    assert info.category is shared.ErrorCategory.Internal
+
+
+# ─────────────────────────── scalar invariant enforcement (review MINOR-1:
+# Cost.amount / ErrorInfo.retryAfter / TokenUsage fields previously accepted
+# float, bool, and (for retryAfter) negative values) ───────────────────────
+def test_cost_amount_accepts_valid_int():
+    assert shared.Cost(amount=1_000_000, estimated=True).amount == 1_000_000
+    assert shared.Cost(amount=0, estimated=True).amount == 0
+
+
+def test_cost_amount_rejects_float():
+    _raises(ValueError, lambda: shared.Cost(amount=1.5, estimated=False))
+
+
+def test_cost_amount_rejects_bool():
+    _raises(ValueError, lambda: shared.Cost(amount=True, estimated=False))
+
+
+def test_cost_amount_negative_is_accepted_no_spec_sign_constraint():
+    """§12.1 states Micros 'avoids float' but does not state 'non-negative'
+    (unlike DurationMs) — sign is intentionally unconstrained."""
+    assert shared.Cost(amount=-5, estimated=True).amount == -5
+
+
+def test_cost_from_wire_enforces_same_invariants_as_direct_construction():
+    _raises(ValueError, lambda: shared.Cost.from_wire({"amount": 1.5, "estimated": True}))
+
+
+def test_cost_to_wire_never_emits_float_for_amount():
+    c = shared.Cost(amount=42, estimated=True)
+    assert isinstance(c.to_wire()["amount"], int)
+    assert not isinstance(c.to_wire()["amount"], bool)
+
+
+def test_error_info_retry_after_accepts_valid_non_negative_int():
+    info = shared.ErrorInfo(
+        code=shared.ErrorCode.RATE_LIMITED, category=shared.ErrorCategory.Resource,
+        retryable=True, message="x", traceId=shared.TraceId(_TID), retryAfter=0,
+    )
+    assert info.retryAfter == 0
+
+
+def test_error_info_retry_after_rejects_negative():
+    _raises(
+        ValueError,
+        lambda: shared.ErrorInfo(
+            code=shared.ErrorCode.INTERNAL, category=shared.ErrorCategory.Internal,
+            retryable=True, message="x", traceId=shared.TraceId(_TID), retryAfter=-500,
+        ),
+    )
+
+
+def test_error_info_retry_after_rejects_float():
+    _raises(
+        ValueError,
+        lambda: shared.ErrorInfo(
+            code=shared.ErrorCode.INTERNAL, category=shared.ErrorCategory.Internal,
+            retryable=True, message="x", traceId=shared.TraceId(_TID), retryAfter=12.5,
+        ),
+    )
+
+
+def test_error_info_retry_after_rejects_bool():
+    _raises(
+        ValueError,
+        lambda: shared.ErrorInfo(
+            code=shared.ErrorCode.INTERNAL, category=shared.ErrorCategory.Internal,
+            retryable=True, message="x", traceId=shared.TraceId(_TID), retryAfter=True,
+        ),
+    )
+
+
+def test_error_info_from_wire_enforces_retry_after_invariant():
+    d = {"code": "INTERNAL", "category": "Internal", "retryable": True, "message": "x",
+         "traceId": _TID, "retryAfter": -1}
+    _raises(ValueError, lambda: shared.ErrorInfo.from_wire(d))
+
+
+def test_nested_error_info_cause_enforces_retry_after_invariant():
+    d = {"code": "INTERNAL", "category": "Internal", "retryable": True, "message": "wrapper",
+         "traceId": _TID,
+         "cause": {"code": "PROVIDER_ERROR", "category": "Provider", "retryable": False,
+                    "message": "upstream", "traceId": _TID, "retryAfter": -10}}
+    _raises(ValueError, lambda: shared.ErrorInfo.from_wire(d))
+
+
+def test_token_usage_accepts_valid_int_counts():
+    u = shared.TokenUsage(input=10, output=20, cachedInput=5)
+    assert (u.input, u.output, u.cachedInput) == (10, 20, 5)
+
+
+def test_token_usage_negative_counts_accepted_no_spec_sign_constraint():
+    """§12.1 types these int32 without a stated non-negative constraint
+    (unlike DurationMs) — sign is intentionally unconstrained."""
+    u = shared.TokenUsage(input=-3, output=-9)
+    assert (u.input, u.output) == (-3, -9)
+
+
+def test_token_usage_rejects_float_input():
+    _raises(ValueError, lambda: shared.TokenUsage(input=1.5, output=2))
+
+
+def test_token_usage_rejects_float_output():
+    _raises(ValueError, lambda: shared.TokenUsage(input=1, output=2.5))
+
+
+def test_token_usage_rejects_float_cached_input():
+    _raises(ValueError, lambda: shared.TokenUsage(input=1, output=2, cachedInput=3.5))
+
+
+def test_token_usage_rejects_bool_input():
+    _raises(ValueError, lambda: shared.TokenUsage(input=True, output=2))
+
+
+def test_token_usage_rejects_bool_output():
+    _raises(ValueError, lambda: shared.TokenUsage(input=1, output=False))
+
+
+def test_token_usage_from_wire_enforces_same_invariants_as_direct_construction():
+    _raises(ValueError, lambda: shared.TokenUsage.from_wire({"input": 1.5, "output": 2}))
+
+
+def test_token_usage_to_wire_never_emits_float_or_bool_for_counts():
+    u = shared.TokenUsage(input=1, output=2, cachedInput=3)
+    wire = u.to_wire()
+    for key in ("input", "output", "cachedInput"):
+        assert isinstance(wire[key], int) and not isinstance(wire[key], bool)
+
+
+def test_scalar_invariant_enforcement_is_mutation_sensitive():
+    """Fails if Cost/TokenUsage/ErrorInfo stop validating their scalar
+    fields (i.e. if __post_init__ enforcement is removed)."""
+    for label, fn in [
+        ("Cost float amount", lambda: shared.Cost(amount=1.1, estimated=True)),
+        ("TokenUsage float input", lambda: shared.TokenUsage(input=1.1, output=2)),
+        ("ErrorInfo negative retryAfter", lambda: shared.ErrorInfo(
+            code=shared.ErrorCode.INTERNAL, category=shared.ErrorCategory.Internal,
+            retryable=True, message="x", traceId=shared.TraceId(_TID), retryAfter=-1)),
+    ]:
+        try:
+            fn()
+        except ValueError:
+            continue
+        raise AssertionError(f"{label}: expected ValueError, scalar validation appears removed")
+
+
 # ─────────────────────────── Json / Micros / DurationMs type aliases ─────
 def test_json_alias_accepts_arbitrary_json_values():
     values = [None, True, 1, 1.5, "s", [1, 2], {"a": 1}]
