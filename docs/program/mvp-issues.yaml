@@ -1692,7 +1692,7 @@ issues:
     critical_path: false
     labels: [mvp, "epic:EP-12", "area:tools", "type:feat"]
     spec_anchors: ["docs/architecture/12-core-contracts.md#127-contract-2--tool"]
-    dependencies: [EP-02.6, EP-05.4]
+    dependencies: [EP-02.6, EP-05.4, EP-12.7]
     body: >-
       The tool runtime: validate arguments against inputSchema and verify
       capability scopes (using the EP-05.4 library) before dispatch, emit
@@ -1819,6 +1819,41 @@ issues:
       - "Same-key double invoke performs no second external effect and returns the first outcome."
     testing_requirements: ["the test itself in the conformance kit"]
     documentation_requirements: ["none beyond code docs"]
+    definition_of_done: ["Global DoD — engineering-program.md section 8"]
+
+  - id: EP-12.7
+    title: "Isolate delivery tooling from the /tools product module"
+    epic: EP-12
+    milestone: M3
+    priority: P1
+    size: S
+    risk: low
+    critical_path: false
+    labels: [mvp, "epic:EP-12", "area:tools", "type:infra"]
+    spec_anchors:
+      - "docs/architecture/25-developer-experience.md#251-repository-layout"
+      - "docs/architecture/12-core-contracts.md#127-contract-2--tool"
+    dependencies: [EP-01.1]
+    body: >-
+      Delivery-structure correction from the EP-01.1 independent review
+      (classified follow-up-required): /tools currently hosts repository
+      delivery/development tooling (program-validator.py, the module-boundary
+      checker, and their tests) while section 25.1 reserves /tools for
+      first-party product Tool implementations plus the MCP client. Before any
+      product Tool code lands, relocate the delivery/development tooling out of
+      the product package namespace (or isolate it in a clearly-bounded
+      subpackage excluded from the product import surface), update every
+      documented invocation path, and guarantee no delivery-only dependency
+      (PyYAML) can enter the runtime product package. This is a repository
+      delivery-structure change only; the frozen section 25.1 layout is
+      unchanged.
+    acceptance_criteria:
+      - "Delivery/development tooling no longer shares the product Tool import surface: relocated outside /tools, or isolated in a bounded subpackage that product code cannot import (enforced by the module-boundary checker)."
+      - "All documented invocation paths (tools/README.md, docs/program/*, tools/README workflow, CI references) are updated and every documented command works from the new location."
+      - "No delivery-only dependency (PyYAML) is importable from the product /tools package surface; the validator, its self-tests, and the boundary checker all pass from the new layout."
+      - "The dual-role notes in tools/__init__.py and tools/README.md are replaced by single-role documentation."
+    testing_requirements: ["full delivery-validator suite (validate, gen-md --check, self-tests) plus boundary-checker suite green from the new layout"]
+    documentation_requirements: ["tools/README.md rewritten single-role; delivery-tooling docs relocated with the scripts"]
     definition_of_done: ["Global DoD — engineering-program.md section 8"]
 
   # ───────────────────────── EP-13 Cost & Metering ─────────────────────────

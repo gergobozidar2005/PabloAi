@@ -5,7 +5,7 @@
 > Regenerate with `python3 tools/program-validator.py gen-md`;
 > validate with `python3 tools/program-validator.py validate`.
 
-Companion to the [Engineering Program](engineering-program.md). **92 issues across
+Companion to the [Engineering Program](engineering-program.md). **93 issues across
 15 epics** for milestones M0–M3. Format per issue:
 
 > **EP-NN.K — Title** `[Size] [Milestone] [CP?]`
@@ -566,7 +566,7 @@ Deps: EP-11.5, EP-06.4
 
 **EP-12.1 — Tool runtime: schema validation plus scope check pre-dispatch** `[M] [M3]`
 Spec: docs/architecture/12-core-contracts.md#127-contract-2--tool
-Deps: EP-02.6, EP-05.4
+Deps: EP-02.6, EP-05.4, EP-12.7
 **AC:**
 - Invalid args never reach the tool (SCHEMA_VALIDATION_FAILED).
 - Missing capability yields CAPABILITY_MISSING before dispatch.
@@ -606,6 +606,15 @@ Spec: docs/architecture/15-side-effects-idempotency.md#1510-conformance-requirem
 Deps: EP-12.4
 **AC:**
 - Same-key double invoke performs no second external effect and returns the first outcome.
+
+**EP-12.7 — Isolate delivery tooling from the /tools product module** `[S] [M3]`
+Spec: docs/architecture/25-developer-experience.md#251-repository-layout · docs/architecture/12-core-contracts.md#127-contract-2--tool
+Deps: EP-01.1
+**AC:**
+- Delivery/development tooling no longer shares the product Tool import surface: relocated outside /tools, or isolated in a bounded subpackage that product code cannot import (enforced by the module-boundary checker).
+- All documented invocation paths (tools/README.md, docs/program/*, tools/README workflow, CI references) are updated and every documented command works from the new location.
+- No delivery-only dependency (PyYAML) is importable from the product /tools package surface; the validator, its self-tests, and the boundary checker all pass from the new layout.
+- The dual-role notes in tools/__init__.py and tools/README.md are replaced by single-role documentation.
 
 ---
 
@@ -736,13 +745,13 @@ Deps: EP-15.2, EP-07.4
 | EP-09 Orchestrator, Session & Working Memory | – | 6 | – | – | 6 |
 | EP-10 Agent Runtime & First Agents | – | 2 | 1 | 4 | 7 |
 | EP-11 Planning Engine | – | – | – | 7 | 7 |
-| EP-12 Tools, MCP & Effect Ledger (minimal) | – | – | – | 6 | 6 |
+| EP-12 Tools, MCP & Effect Ledger (minimal) | – | – | – | 7 | 7 |
 | EP-13 Cost & Metering | – | 1 | 1 | 2 | 4 |
 | EP-14 Observability | – | 3 | 2 | – | 5 |
 | EP-15 Evals & Quality Gates | – | – | 3 | 3 | 6 |
-| **Total** | **20** | **31** | **16** | **25** | **92** |
+| **Total** | **20** | **31** | **16** | **26** | **93** |
 
-Critical-path issues: **21 of 92** — computed by
+Critical-path issues: **21 of 93** — computed by
 `tools/program-validator.py cp` as the union of maximum-weight dependency
 chains terminating at each milestone-exit node. Counts here are generated,
 never hand-edited.

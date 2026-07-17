@@ -141,7 +141,7 @@ generated breakdown's summary table is the authoritative copy.)*
 | **EP-09** | Orchestrator, Session & Working Memory | §14, ADR-0022 | M1 | 6 |
 | **EP-10** | Agent Runtime & First Agents | §12.8, §10 | M1–M3 | 7 |
 | **EP-11** | Planning Engine | §13, ADR-0021 | M3 | 7 |
-| **EP-12** | Tools, MCP & Effect Ledger (minimal) | §12.7, §15, ADR-0023 | M3 | 6 |
+| **EP-12** | Tools, MCP & Effect Ledger (minimal) | §12.7, §15, ADR-0023 | M3 | 7 |
 | **EP-13** | Cost & Metering | §24, ADR-0014 | M1–M3 | 4 |
 | **EP-14** | Observability | doc 05, ADR-0013 | M1–M2 | 5 |
 | **EP-15** | Evals & Quality Gates | §23, ADR-0017 | M2–M3 | 6 |
@@ -154,7 +154,7 @@ generated breakdown's summary table is the authoritative copy.)*
 | EP-22 | Operational Readiness (SLOs, DR drills) | doc 22 | M6+ | V1 |
 | EP-23 | Security Completion (KMS, supply chain) | §26, ADR-0030 | M5–M6 | V1 |
 
-**MVP total: 92 issues** — M0: 20 · M1: 31 · M2: 16 · M3: 25 (validated counts).
+**MVP total: 93 issues** — M0: 20 · M1: 31 · M2: 16 · M3: 26 (validated counts; includes the EP-12.7 delivery amendment).
 
 **v1.1 structural changes (DEFECT-1/-2 corrections):**
 - **EP-05.4 split** — the old issue depended on the tool runtime (EP-12.1) while
@@ -242,7 +242,7 @@ union, over every milestone-exit node, of all issues lying on a maximum-weight
 dependency path terminating at that node** (exit nodes contribute 0 weight). This
 anchors the CP to *milestone completion*, not to a hand-picked subset.
 
-**Computed result: 21 of 92 issues** carry the `CP` flag (recomputed after the
+**Computed result: 21 of 93 issues** carry the `CP` flag (recomputed after the
 milestone-exit model replaced the previous gate-issue anchoring — the count is
 **not** the earlier 45). The manifest flags are authoritative and `validate`
 (V12) fails if they drift from the graph; regenerate with
@@ -434,7 +434,7 @@ passes** (ties into §11).
 Retained from v1.0 as a sizing reference only. With WIP≈4–5, the off-path lanes in
 §5 parallelize: contracts/data/event-spine (2 engineers) while providers/router
 and API/streaming proceed (2 engineers), cross-cutting (cost/obs/evals) folded into
-each PR's DoD. Rough capacity: ~92 issues × ~2.4 ideal-days ≈ **~220 ideal-days ≈
+each PR's DoD. Rough capacity: ~93 issues × ~2.4 ideal-days ≈ **~220 ideal-days ≈
 one quarter for 4–5 engineers** — the roadmap's "foundation quarter." **Under the
 primary Solo + AI profile, throughput is WIP-bound, not headcount-bound; use
 issues-Done velocity, not this estimate, for forecasting.**
@@ -444,9 +444,9 @@ issues-Done velocity, not this estimate, for forecasting.**
 ## 11. GitHub creation strategy (progressive — adopt it)
 
 **Recommendation: adopt progressive, milestone-gated creation.** Do **not** create
-all 92 issues up front.
+all 93 issues up front.
 
-**Rationale.** (a) Under WIP=1 the engineer consumes issues slowly; a 92-issue
+**Rationale.** (a) Under WIP=1 the engineer consumes issues slowly; a 93-issue
 backlog is noise that goes stale as learnings from M0/M1 refine later issues.
 (b) M1–M3 issue details legitimately sharpen after each checkpoint (e.g., the
 exact agent-runtime seams are clearer once M0's contracts are real). (c) The
