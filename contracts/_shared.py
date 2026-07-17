@@ -6,8 +6,9 @@ ADR-0024. This module is internal; the public surface is re-exported by
 contracts/__init__.py.
 
 Wire rules (ADR-0024 "ignore-unknown rule"): `from_wire` tolerates unknown
-dict keys and falls back to ErrorCode.INTERNAL for unrecognized error-code
-strings. Enums serialize by member name.
+dict keys, falls back to ErrorCode.INTERNAL for unrecognized error-code
+strings, and falls back to ErrorCategory.Internal for unrecognized
+error-category strings. Enums serialize by member name.
 """
 from __future__ import annotations
 
@@ -71,25 +72,41 @@ class TraceId(str):
 # Json = arbitrary JSON value (§12.1: `type Json = value`).
 Json = Any
 
+
+def _require_strict_int(value: Any, field_name: str) -> None:
+    """Reject bool and float impostors for an int64/int32 contract scalar.
+
+    `bool` is an `int` subclass in Python, so `isinstance(True, int)` is
+    true; it must still be rejected. Shared by every §12.1 scalar/struct
+    field typed `int32`/`int64` (DurationMs, Micros, TokenUsage counts) so
+    direct construction and `from_wire()` enforce identical rules.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field_name} must be an int, got {type(value).__name__}: {value!r}")
+
+
 # DurationMs = non-negative milliseconds (§12.1: `type DurationMs = int64`).
 DurationMs = int
 
 
 def duration_ms(value: int) -> DurationMs:
     """Validating constructor for DurationMs (non-negative milliseconds)."""
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise ValueError(f"DurationMs must be a non-negative int: {value!r}")
+    _require_strict_int(value, "DurationMs")
+    if value < 0:
+        raise ValueError(f"DurationMs must be non-negative: {value!r}")
     return value
 
 
 # Micros = money in micro-units of USD, never float (§12.1: `type Micros = int64`).
+# §12.1 states "avoids float" but does not state "non-negative" (unlike
+# DurationMs, whose comment says so explicitly) — sign is intentionally
+# unconstrained here rather than inventing a rule the spec doesn't state.
 Micros = int
 
 
 def micros(value: int) -> Micros:
     """Validating constructor for Micros (integer, avoids float money)."""
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise ValueError(f"Micros must be an int, got {type(value).__name__}")
+    _require_strict_int(value, "Micros")
     return value
 
 
@@ -129,6 +146,15 @@ class TokenUsage:
     output: int
     cachedInput: Optional[int] = None
 
+    def __post_init__(self) -> None:
+        # §12.1 types these int32 (no stated non-negative constraint, unlike
+        # DurationMs); enforce int-ness only, not sign, to avoid inventing
+        # a rule the frozen spec doesn't state.
+        _require_strict_int(self.input, "TokenUsage.input")
+        _require_strict_int(self.output, "TokenUsage.output")
+        if self.cachedInput is not None:
+            _require_strict_int(self.cachedInput, "TokenUsage.cachedInput")
+
     def to_wire(self) -> dict:
         out = {"input": self.input, "output": self.output}
         if self.cachedInput is not None:
@@ -153,6 +179,11 @@ class Cost:
     estimated: bool
     currency: str = "USD"
     usage: Optional[TokenUsage] = None
+
+    def __post_init__(self) -> None:
+        # §12.1 says Micros "avoids float"; it does not say "non-negative"
+        # (unlike DurationMs) — enforce int-ness only.
+        _require_strict_int(self.amount, "Cost.amount")
 
     def to_wire(self) -> dict:
         out: dict = {
@@ -437,6 +468,26 @@ def parse_error_code(wire: str) -> ErrorCode:
         return ErrorCode.INTERNAL
 
 
+def _parse_error_category(wire: Any) -> ErrorCategory:
+    """Parse a wire ErrorCategory string, tolerating an unrecognized-but-
+    well-formed value by falling back to ErrorCategory.Internal — the
+    category paired with the ErrorCode catch-all, per ADR-0024's
+    ignore-unknown rule ("tolerate unknown fields/enum values"), mirroring
+    parse_error_code's posture for ErrorCode.
+
+    Internal helper (not part of the public contract): a non-string wire
+    value is a malformed field, not a forward-compatible unknown value, and
+    fails deterministically rather than being silently absorbed into the
+    fallback.
+    """
+    if not isinstance(wire, str):
+        raise ValueError(f"ErrorCategory wire value must be a string: {wire!r}")
+    try:
+        return ErrorCategory(wire)
+    except ValueError:
+        return ErrorCategory.Internal
+
+
 @dataclass(frozen=True)
 class ErrorInfo:
     """§12.3: `struct ErrorInfo { code; category; retryable; message;
@@ -450,6 +501,15 @@ class ErrorInfo:
     retryAfter: Optional[DurationMs] = None
     details: Optional[Mapping[str, Any]] = None
     cause: Optional["ErrorInfo"] = None
+
+    def __post_init__(self) -> None:
+        # DurationMs is explicitly "non-negative milliseconds" (§12.1) —
+        # enforced here, unlike Micros/int32 counts where the spec states
+        # no sign constraint.
+        if self.retryAfter is not None:
+            _require_strict_int(self.retryAfter, "ErrorInfo.retryAfter")
+            if self.retryAfter < 0:
+                raise ValueError(f"ErrorInfo.retryAfter must be non-negative: {self.retryAfter!r}")
 
     def to_wire(self) -> dict:
         out: dict = {
@@ -472,7 +532,7 @@ class ErrorInfo:
         cause = d.get("cause")
         return ErrorInfo(
             code=parse_error_code(d["code"]),
-            category=ErrorCategory(d["category"]),
+            category=_parse_error_category(d["category"]),
             retryable=d["retryable"],
             message=d["message"],
             traceId=TraceId(d["traceId"]),
