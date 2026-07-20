@@ -459,6 +459,103 @@ def test_parse_error_code_falls_back_to_internal_for_unknown():
     assert shared.parse_error_code("SOME_FUTURE_CODE_NOT_YET_DEFINED") is shared.ErrorCode.INTERNAL
 
 
+# ─────────── malformed non-string ErrorCode rejection (review MINOR-2: the
+# README claimed malformed non-string codes raised ValueError, but
+# parse_error_code silently mapped them to INTERNAL instead) ──────────────
+def test_parse_error_code_every_known_value_parses_unchanged():
+    for code in shared.ErrorCode:
+        assert shared.parse_error_code(code.value) is code
+
+
+def test_parse_error_code_rejects_int():
+    _raises(ValueError, lambda: shared.parse_error_code(123))
+
+
+def test_parse_error_code_rejects_bool():
+    _raises(ValueError, lambda: shared.parse_error_code(True))
+
+
+def test_parse_error_code_rejects_none():
+    _raises(ValueError, lambda: shared.parse_error_code(None))
+
+
+def test_parse_error_code_rejects_list():
+    _raises(ValueError, lambda: shared.parse_error_code([1]))
+
+
+def test_parse_error_code_rejects_dict():
+    _raises(ValueError, lambda: shared.parse_error_code({"code": "INTERNAL"}))
+
+
+def test_error_info_from_wire_rejects_each_malformed_non_string_code():
+    for bad in (123, True, None, [1], {"code": "INTERNAL"}):
+        d = {"code": bad, "category": "Internal", "retryable": True, "message": "x",
+             "traceId": _TID}
+        _raises(ValueError, lambda d=d: shared.ErrorInfo.from_wire(d))
+
+
+def test_nested_error_info_cause_rejects_malformed_non_string_code():
+    d = {
+        "code": "INTERNAL", "category": "Internal", "retryable": True,
+        "message": "wrapper", "traceId": _TID,
+        "cause": {"code": 123, "category": "Internal", "retryable": False,
+                   "message": "upstream", "traceId": _TID},
+    }
+    _raises(ValueError, lambda: shared.ErrorInfo.from_wire(d))
+
+
+def test_unknown_string_code_tolerated_together_with_unknown_fields():
+    d = {"code": "SOME_FUTURE_CODE", "category": "Internal", "retryable": True,
+         "message": "x", "traceId": _TID, "notPartOfContractYet": {"nested": "junk"}}
+    info = shared.ErrorInfo.from_wire(d)
+    assert info.code is shared.ErrorCode.INTERNAL
+    assert info.message == "x"
+
+
+def test_malformed_code_rejection_does_not_mutate_source_mapping():
+    src = {"code": 123, "category": "Internal", "retryable": True, "message": "x",
+           "traceId": _TID}
+    before = dict(src)
+    _raises(ValueError, lambda: shared.ErrorInfo.from_wire(src))
+    assert src == before
+
+
+def test_error_category_behaviour_unaffected_by_error_code_fix():
+    d = {"code": "INTERNAL", "category": "SOME_FUTURE_CATEGORY", "retryable": True,
+         "message": "x", "traceId": _TID}
+    assert shared.ErrorInfo.from_wire(d).category is shared.ErrorCategory.Internal
+
+
+def test_parse_error_code_remains_publicly_importable():
+    import contracts
+    assert "parse_error_code" in contracts.__all__
+    assert contracts.parse_error_code("NOT_FOUND") is contracts.ErrorCode.NOT_FOUND
+
+
+def test_known_error_info_serialization_round_trip_unchanged_by_fix():
+    info = shared.ErrorInfo(
+        code=shared.ErrorCode.RATE_LIMITED,
+        category=shared.ErrorCategory.Resource,
+        retryable=True,
+        message="slow down",
+        traceId=shared.TraceId(_TID),
+        retryAfter=1000,
+    )
+    assert shared.ErrorInfo.from_wire(info.to_wire()) == info
+
+
+def test_malformed_error_code_rejection_is_mutation_sensitive():
+    """Fails if the non-string guard in parse_error_code is removed."""
+    try:
+        shared.parse_error_code(123)
+    except ValueError:
+        return
+    raise AssertionError(
+        "parse_error_code(123) did not raise — the malformed-code guard "
+        "appears to have been removed"
+    )
+
+
 def test_error_info_required_and_optional_fields():
     info = shared.ErrorInfo(
         code=shared.ErrorCode.NOT_FOUND,
