@@ -32,9 +32,20 @@ from contracts import Id, RequestContext, ErrorCode, StreamEvent
 | 12.3 | `ErrorInfo`, `ErrorCategory`, `ErrorCode`, `default_retryable()`, `parse_error_code()` |
 | 12.5 | `CancelToken` (behavioural interface only — no production implementation ships here), `CancelReason` |
 
-Every `struct` type exposes `to_wire()` / `from_wire()` for the wire rules
-(name-based fields, string enums, ADR-0024 unknown-field/unknown-enum
-tolerance).
+Wire serialization (name-based fields, string enums, ADR-0024 unknown-field/
+unknown-enum tolerance) is available where it currently applies:
+
+- **Full round-trip (`to_wire()` + `from_wire()`):** `TokenUsage`, `Cost`,
+  `Principal`, `ErrorInfo`.
+- **One-way diagnostic projection (`to_wire()` only, no `from_wire()`):**
+  `RequestContext` — its projection omits `cancel`/`budget`/`capabilities`
+  (a `CancelToken` instance, an opaque `BudgetHandle`, and opaque
+  `Capability` values are not wire DTOs).
+- **No wire helpers yet:** the `StreamEvent` variants (`Item`, `Heartbeat`,
+  `Done`, `Error`) — each carries a `kind` discriminator, but general wire
+  serialization for the streaming envelope is not yet implemented.
+- **Not wire DTOs:** `CancelToken` (a behavioural interface) and the
+  `BudgetHandle`/`Capability` opaque stubs (see below).
 
 ### Unknown-enum-value tolerance (ADR-0024)
 
