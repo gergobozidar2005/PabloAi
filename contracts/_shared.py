@@ -459,9 +459,17 @@ def default_retryable(code: ErrorCode) -> bool:
     return code in _DEFAULT_RETRYABLE
 
 
-def parse_error_code(wire: str) -> ErrorCode:
+def parse_error_code(wire: Any) -> ErrorCode:
     """Parse a wire ErrorCode string, falling back to INTERNAL for any
-    unrecognized value (ADR-0024 ignore-unknown rule)."""
+    unrecognized-but-well-formed value (ADR-0024 ignore-unknown rule).
+
+    A non-string wire value is a malformed field, not a forward-compatible
+    unknown value, and fails deterministically with ValueError rather than
+    being silently absorbed into the INTERNAL fallback (mirrors
+    _parse_error_category's posture for ErrorCategory).
+    """
+    if not isinstance(wire, str):
+        raise ValueError(f"ErrorCode wire value must be a string: {wire!r}")
     try:
         return ErrorCode(wire)
     except ValueError:
