@@ -85,8 +85,8 @@ followed by further events.
 | Type(s) | Notes |
 |---|---|
 | `Tool` | Behavioural interface (ABC), no default production behaviour. `spec()` and `invoke()` are both coroutine methods (same "every operation is async" convention `ModelProvider` already established). |
-| `ToolSpec` | The **canonical** definition of the type EP-02.2 named in `GenerateRequest.tools: ToolSpec[]` — see "`ToolSpec` — EP-02.2/EP-02.3 compatibility" below. Fields: `name`, `version` (`SemVer`), `description`, `inputSchema`/`outputSchema` (`JsonSchema`), `requiredScopes` (`Capability[]`), `sideEffects` (`SideEffectClass`), `idempotencyKeySupport`, `timeoutMsMax` (`DurationMs`), `cost?` (`Cost`). |
-| `SemVer` | Validating `str` subclass for `ToolSpec.version` — standard MAJOR.MINOR.PATCH[-prerelease][+build] semver.org grammar; no canonical `SemVer` wire type exists elsewhere in the frozen architecture (§12.9 only versions *contracts themselves*, e.g. `ModelProvider@1.4`, with no grammar), so this is a minimal, standard-grammar representation, not an invented one. |
+| `ToolSpec` | The **canonical** definition of the type EP-02.2 named in `GenerateRequest.tools: ToolSpec[]` — see "`ToolSpec` — EP-02.2/EP-02.3 compatibility" below. Fields: `name`, `version` (`SemVer`), `description`, `inputSchema`/`outputSchema` (`JsonSchema`), `requiredScopes` (`Capability[]`), `sideEffects` (`SideEffectClass`), `idempotencyKeySupport`, `timeoutMsMax` (`DurationMs`), `cost?` (`Cost`). `__post_init__` validates every declared scalar/enum/nested field and canonicalizes `version`/`requiredScopes` — see "`ToolSpec` — validation and canonicalization" below. |
+| `SemVer` | Validating `str` subclass for `ToolSpec.version` — the full **SemVer 2.0.0** grammar (semver.org), ASCII-only, MAJOR.MINOR.PATCH[-prerelease][+build]: core and numeric-prerelease identifiers reject a leading zero unless the identifier is exactly `0`; alphanumeric prerelease identifiers (containing at least one non-digit) are unrestricted; build identifiers may contain leading zeroes (no such rule applies to build metadata); empty prerelease/build identifiers are rejected. No canonical `SemVer` wire type exists elsewhere in the frozen architecture (§12.9 only versions *contracts themselves*, e.g. `ModelProvider@1.4`, with no grammar), so this is a minimal, standard-grammar representation, not an invented one. Syntax validation only — no precedence/ordering behaviour. |
 | `SideEffectClass` | Complete, closed 5-member enum: `Pure`, `ReadOnly`, `Idempotent`, `Effectful`, `Dangerous` — "declares what a tool does to the world" (§12.7); drives the retry/ledger/human-gate handling table in [§15.2](../docs/architecture/15-side-effects-idempotency.md#152-sideeffectclass-drives-everything) (not implemented here — see "Deferred runtime behaviour"). |
 | `ToolCall`, `ToolCallTrust` | `invoke()`'s call shape. `trust` defaults to `ToolCallTrust.Untrusted` — "args derived from model output are untrusted" (§12.7) — the opposite default from `Message.trust` (`MessageTrust.Trusted`, §12.6). |
 | `ToolResult` | `invoke()`'s immediate-result shape: `callId`, `output` (untrusted `Json`, never marked trusted here), `cost?`, `effects?` (`EffectRecord[]`). |
@@ -189,6 +189,48 @@ EP-02.3's `ToolSpec.timeoutMsMax` (`DurationMs`) is validated the same way
 values — §12.1 states `DurationMs` is explicitly "non-negative
 milliseconds".
 
+`Cost.estimated` (`bool`), `Cost.currency` (`str`), and `Cost.usage`
+(`Optional[TokenUsage]`) also validate on construction — a nested `Cost` is
+embedded in `ToolSpec.cost`/`ToolResult.cost`, so a malformed `Cost` would
+otherwise silently bypass those EP-02.3 boundaries too.
+
+### `ToolSpec` — validation and canonicalization (EP-02.3)
+
+`ToolSpec.__post_init__` enforces every declared scalar/enum/nested field,
+not just `timeoutMsMax` and `requiredScopes` membership:
+
+- `name`, `description` must be `str`.
+- `version` must be a `SemVer` or a syntactically valid plain `str`; a valid
+  plain string is **canonicalized in place** to `SemVer` (via
+  `object.__setattr__`, the standard frozen-dataclass canonicalization
+  technique, applied once inside `__post_init__` before the instance is ever
+  observed by calling code) — so `isinstance(spec.version, SemVer)` is
+  always true after successful construction. An invalid string, or any
+  non-`str`/`SemVer` value, raises `ValueError` deterministically;
+  `ToolSpec(version="not-semver", ...)` cannot construct.
+- `requiredScopes` accepts any `list`/`tuple` of `Capability` at
+  construction (strings, mappings, sets, and other iterables are rejected
+  outright, not just validated member-by-member) and is **copied into a
+  fresh `tuple`** — never the caller's original list/tuple object — so the
+  stored value is always a `tuple` and post-construction mutation of the
+  caller's collection cannot change the spec's effective scopes.
+- `sideEffects` must be a `SideEffectClass` member (not its wire string).
+- `idempotencyKeySupport` must be a real `bool` — `1`/`0` (plain `int`) are
+  rejected, not silently accepted and serialized as an integer on `to_wire()`.
+- `cost` must be `Cost` or `None`.
+
+`ToolCall.__post_init__` applies the same posture at both direct
+construction and `from_wire()` (a single choke point): a plain `str`
+`callId` is canonicalized to `Id`; `name` must be `str` (a wire `number`/
+`bool`/`null` name is rejected, not silently accepted); `idempotencyKey`
+must be `str` or `None`; `trust` must already be a `ToolCallTrust` member (a
+malformed wire `trust` string is rejected earlier, inside `from_wire()`'s
+enum lookup). `ToolResult.__post_init__` and `EffectRecord.__post_init__`
+apply the equivalent scalar/enum checks for their own fields (`callId`
+canonicalizes the same way; `effects` copies into a fresh `tuple` of
+`EffectRecord` the same way `requiredScopes` does; `class_`/`phase` must be
+their respective enum types).
+
 ### `BudgetHandle` and `Capability` — interface stubs (EP-02.1)
 
 `RequestContext.budget: BudgetHandle` and `RequestContext.capabilities:
@@ -242,6 +284,16 @@ compliance; the platform has neither built nor adopted a general-purpose
 JSON Schema validation runtime, and this module does not claim to. Rejected
 input raises `ToolError` carrying `ErrorCode.SCHEMA_VALIDATION_FAILED`
 (§12.3's frozen taxonomy).
+
+Diagnostics are **deterministic regardless of the input mapping's key
+insertion order**: required-property checks iterate the schema's own fixed
+`required` order (schema-defined, never insertion-order-dependent to begin
+with), and unexpected-property / wrong-type-property diagnostics are sorted
+by property name before being appended to the error list. Two
+semantically-identical invalid mappings that differ only in key order
+therefore always produce a byte-identical joined error message. This is
+diagnostic-ordering determinism for the stub's own fixed shape only — not a
+claim of general JSON Schema diagnostic ordering.
 
 ### Deferred runtime behaviour (EP-02.3)
 
