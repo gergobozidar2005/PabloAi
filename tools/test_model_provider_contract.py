@@ -33,6 +33,13 @@ shared = importlib.util.module_from_spec(_SHARED_SPEC)
 sys.modules[_SHARED_SPEC.name] = shared  # required so @dataclass can resolve __module__
 _SHARED_SPEC.loader.exec_module(shared)
 
+_TOOL_SPEC = importlib.util.spec_from_file_location(
+    "contracts._tool", ROOT / "contracts" / "_tool.py"
+)
+tool = importlib.util.module_from_spec(_TOOL_SPEC)
+sys.modules[_TOOL_SPEC.name] = tool
+_TOOL_SPEC.loader.exec_module(tool)
+
 _MP_SPEC = importlib.util.spec_from_file_location(
     "contracts._model_provider", ROOT / "contracts" / "_model_provider.py"
 )
@@ -137,11 +144,14 @@ def test_ep02_1_exports_untouched():
         assert name in contracts.__all__
 
 
-def test_public_export_count_is_29_plus_31():
+def test_public_exports_have_no_duplicates():
+    # The exact total export count (60 at EP-02.2, 71 from EP-02.3 onward) is
+    # asserted authoritatively in tools/test_tool_contract.py, the suite that
+    # owns cross-package public-surface invariants once Tool contract types
+    # land; this test only guards the EP-02.2-local duplicate-free property.
     import contracts
 
-    assert len(contracts.__all__) == 60
-    assert len(set(contracts.__all__)) == 60, "duplicate export in contracts.__all__"
+    assert len(contracts.__all__) == len(set(contracts.__all__)), "duplicate export in contracts.__all__"
 
 
 def test_model_provider_module_not_exposed_as_public_symbol_name():
@@ -164,7 +174,12 @@ def test_model_provider_import_has_no_side_effects():
     assert proc.stderr == ""
 
 
-def test_model_provider_module_imports_only_stdlib_and_shared():
+def test_model_provider_module_imports_only_stdlib_shared_and_tool():
+    # `_tool` (contracts._tool, EP-02.3) is a legitimate addition here: the
+    # canonical `ToolSpec` moved there, and `GenerateRequest.tools`
+    # (§12.6) must reference that exact class — see contracts/_tool.py's
+    # module docstring for why the dependency runs this direction only
+    # (`_tool` never imports `_model_provider`, so there is no cycle).
     tree = ast.parse((ROOT / "contracts" / "_model_provider.py").read_text())
     stdlib_roots = {"__future__", "abc", "dataclasses", "datetime", "enum", "typing"}
     for node in ast.walk(tree):
@@ -174,7 +189,7 @@ def test_model_provider_module_imports_only_stdlib_and_shared():
                 assert root in stdlib_roots, f"non-stdlib import: {alias.name}"
         elif isinstance(node, ast.ImportFrom):
             if node.level > 0:
-                assert node.module == "_shared", f"unexpected relative import: {node.module}"
+                assert node.module in {"_shared", "_tool"}, f"unexpected relative import: {node.module}"
                 continue
             if node.module:
                 root = node.module.split(".")[0]
@@ -378,16 +393,34 @@ def test_generate_request_construction_minimal():
     assert req.stop is None
 
 
+def _tool_spec(**overrides) -> "tool.ToolSpec":
+    fields = dict(
+        name="lookup",
+        version=tool.SemVer("1.0.0"),
+        description="Look something up.",
+        inputSchema={"type": "object"},
+        outputSchema={"type": "object"},
+        requiredScopes=(),
+        sideEffects=tool.SideEffectClass.ReadOnly,
+        idempotencyKeySupport=False,
+        timeoutMsMax=30_000,
+    )
+    fields.update(overrides)
+    return tool.ToolSpec(**fields)
+
+
 def test_generate_request_construction_full():
+    spec = _tool_spec()
     req = _generate_request(
-        tools=(mp.ToolSpec(),),
+        tools=(spec,),
         toolChoice=mp.ToolChoice.Auto,
         outputSchema={"type": "object"},
         maxTokens=256,
         temperature=0.7,
         stop=("STOP",),
     )
-    assert req.tools == (mp.ToolSpec(),) or isinstance(req.tools[0], mp.ToolSpec)
+    assert isinstance(req.tools[0], mp.ToolSpec)
+    assert req.tools[0] is spec
     assert req.toolChoice is mp.ToolChoice.Auto
     assert req.outputSchema == {"type": "object"}
     assert req.maxTokens == 256
