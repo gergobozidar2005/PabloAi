@@ -43,15 +43,21 @@ from ._shared import (
     TokenUsage,
     _require_strict_int,
 )
+from ._tool import ToolSpec
 
 # ─────────────────────────── §12.6 forward-referenced opaque types ──────────
 #
-# §12.6 names these types but gives none of them field-level definition
-# anywhere in the frozen architecture or ADRs — the same situation §12.1's
+# §12.6 names this type but gives it no field-level definition anywhere in
+# the frozen architecture or ADRs — the same situation §12.1's
 # RequestContext.budget/capabilities were in for EP-02.1 (see
-# contracts._shared.BudgetHandle / .Capability). Same treatment here:
-# zero-field opaque nominal types, real and importable, with no invented
+# contracts._shared.BudgetHandle / .Capability). Same treatment here: a
+# zero-field opaque nominal type, real and importable, with no invented
 # internal shape. Do not add fields without an architecture decision.
+#
+# `ToolSpec` (also named by §12.6, for `GenerateRequest.tools: ToolSpec[]`)
+# is no longer defined here: its canonical definition is now owned by
+# EP-02.3 (contracts._tool.ToolSpec, §12.7) and imported above — see that
+# module's docstring and contracts/README.md for the compatibility note.
 
 
 class BlobRef:
@@ -66,20 +72,6 @@ class BlobRef:
     `ContentPart`'s `Image`/`Audio` variants are real and importable per
     §12.6, without inventing a shape. `ImagePart`/`AudioPart` therefore have
     no wire helpers yet — see contracts/README.md.
-    """
-
-    __slots__ = ()
-
-
-class ToolSpec:
-    """Opaque forward-reference placeholder for §12.6
-    `GenerateRequest.tools: ToolSpec[]`.
-
-    `ToolSpec`'s full definition (schema, scope) is owned by EP-02.3 (§12.7
-    `Tool` contract), explicitly out of scope for EP-02.2. Shipped here as a
-    zero-field opaque nominal type — only so `GenerateRequest.tools` can be
-    typed per §12.6 — with no Tool-contract semantics invented. Do not add
-    fields without EP-02.3 landing first.
     """
 
     __slots__ = ()
@@ -297,10 +289,10 @@ class GenerateRequest:
     """§12.6: `struct GenerateRequest { modelId; messages; tools?;
     toolChoice?; outputSchema?; maxTokens?; temperature?; stop?; metadata }`.
 
-    No wire helpers: `tools` (when present) holds opaque `ToolSpec` values
-    (see `ToolSpec` docstring above) with no defined wire shape, and
-    `messages` may hold `Message` values that are themselves not wire-safe
-    (see `Message`) — see contracts/README.md.
+    No wire helpers: `tools` (when present) holds `ToolSpec` values, whose
+    `to_wire()` is a one-way projection only (see `contracts._tool.ToolSpec`
+    docstring), and `messages` may hold `Message` values that are themselves
+    not wire-safe (see `Message`) — see contracts/README.md.
     """
 
     modelId: str

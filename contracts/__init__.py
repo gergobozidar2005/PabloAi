@@ -6,8 +6,13 @@ This package currently exposes EP-02.1's shared contract primitives
 (docs/architecture/12-core-contracts.md §12.1-12.5) — the scalar types,
 RequestContext/Principal, streaming envelope, and error model shared by
 every core contract — plus EP-02.2's `ModelProvider` interface and its
-owned Generate/Embed types (§12.6). Tool/Agent/MemoryStore/EventBus land in
-later EP-02.x issues.
+owned Generate/Embed types (§12.6), plus EP-02.3's `Tool` interface and its
+owned ToolSpec/ToolCall/ToolResult/ToolEvent/SideEffectClass types (§12.7).
+Agent/MemoryStore/EventBus land in later EP-02.x issues.
+
+`ToolSpec` is defined once, canonically, in `contracts._tool` (EP-02.3,
+§12.7) and re-exported here; `GenerateRequest.tools` (EP-02.2, §12.6)
+references this exact same class — see contracts/README.md.
 """
 from ._model_provider import (
     AudioPart,
@@ -40,7 +45,6 @@ from ._model_provider import (
     StubModelProvider,
     TextPart,
     ToolChoice,
-    ToolSpec,
 )
 from ._shared import (
     BudgetHandle,
@@ -73,6 +77,20 @@ from ._shared import (
     parse_error_code,
     parse_timestamp,
 )
+from ._tool import (
+    EffectPhase,
+    EffectRecord,
+    SemVer,
+    SideEffectClass,
+    StubTool,
+    Tool,
+    ToolCall,
+    ToolCallTrust,
+    ToolError,
+    ToolEvent,
+    ToolResult,
+    ToolSpec,
+)
 
 __all__ = [
     "AudioPart",
@@ -85,6 +103,8 @@ __all__ = [
     "Cost",
     "Done",
     "DurationMs",
+    "EffectPhase",
+    "EffectRecord",
     "EmbedRequest",
     "EmbedResponse",
     "Error",
@@ -121,12 +141,21 @@ __all__ = [
     "PrincipalKind",
     "QualityTier",
     "RequestContext",
+    "SemVer",
+    "SideEffectClass",
     "StreamEvent",
     "StubModelProvider",
+    "StubTool",
     "TenantId",
     "TextPart",
     "TokenUsage",
+    "Tool",
+    "ToolCall",
+    "ToolCallTrust",
     "ToolChoice",
+    "ToolError",
+    "ToolEvent",
+    "ToolResult",
     "ToolSpec",
     "TraceId",
     "default_retryable",
