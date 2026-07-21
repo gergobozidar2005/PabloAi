@@ -75,11 +75,30 @@ JsonSchema = Json
 
 
 # ─────────────────────────── §12.7 SemVer ────────────────────────────────────
+#
+# Explicit ASCII character classes (`[0-9]`, `[A-Za-z]`) throughout, never
+# `\d`/`\w`: Python's `\d` matches any Unicode decimal-digit codepoint (e.g.
+# U+0662 ARABIC-INDIC DIGIT TWO) unless `re.ASCII` is passed, which would
+# silently admit non-ASCII "digits" into a grammar that must be ASCII-only.
+# Literal `[0-9]`/`[A-Za-z]` ranges are exact codepoint ranges regardless of
+# any flag, so this is ASCII-safe without relying on a mode flag.
+#
+# Grammar is the official semver.org 2.0.0 BNF, transcribed identifier-by-
+# identifier (not "any `[0-9A-Za-z-]+` run") so each dot-separated prerelease
+# identifier is independently classified as numeric (`0` or `[1-9][0-9]*` —
+# no leading zero unless exactly zero) or alphanumeric (`[0-9]*[A-Za-z-][0-9A-Za-z-]*`
+# — must contain at least one non-digit, digits alone fall through to the
+# numeric alternative and are rejected there if they have a leading zero).
+# Build identifiers reuse the plain `[0-9A-Za-z-]+` run: §12.7/semver.org
+# impose no leading-zero rule on build metadata.
+_SEMVER_CORE_IDENT = r"(?:0|[1-9][0-9]*)"
+_SEMVER_PRERELEASE_IDENT = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+_SEMVER_BUILD_IDENT = r"[0-9A-Za-z-]+"
 
 _SEMVER_RE = re.compile(
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-(?:[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
-    r"(?:\+(?:[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
+    rf"^{_SEMVER_CORE_IDENT}\.{_SEMVER_CORE_IDENT}\.{_SEMVER_CORE_IDENT}"
+    rf"(?:-{_SEMVER_PRERELEASE_IDENT}(?:\.{_SEMVER_PRERELEASE_IDENT})*)?"
+    rf"(?:\+{_SEMVER_BUILD_IDENT}(?:\.{_SEMVER_BUILD_IDENT})*)?$"
 )
 
 
@@ -92,8 +111,10 @@ class SemVer(str):
     contract itself, not this per-tool field, and gives no grammar. Rather
     than invent a bespoke grammar or add an external dependency, this
     implements exactly the standard MAJOR.MINOR.PATCH[-prerelease][+build]
-    grammar the name refers to (semver.org) as a validating `str` subclass —
-    the same pattern already used for `Id`/`TraceId` in `contracts._shared`.
+    grammar the name refers to (semver.org 2.0.0) as a validating `str`
+    subclass — the same pattern already used for `Id`/`TraceId` in
+    `contracts._shared`. Validates syntax only; no precedence/ordering
+    behaviour is implemented (not required by §12.7).
     """
 
     __slots__ = ()
@@ -101,7 +122,8 @@ class SemVer(str):
     def __new__(cls, value: str) -> "SemVer":
         if not isinstance(value, str) or not _SEMVER_RE.match(value):
             raise ValueError(
-                f"SemVer must be MAJOR.MINOR.PATCH per semver.org: {value!r}"
+                "SemVer must satisfy MAJOR.MINOR.PATCH[-prerelease][+build] "
+                f"per semver.org 2.0.0: {value!r}"
             )
         return super().__new__(cls, value)
 
@@ -146,6 +168,18 @@ class ToolSpec:
     selection" per §12.7) and simply omits `requiredScopes`, exactly as
     `RequestContext.to_wire()` omits its own opaque fields — see
     contracts/README.md.
+
+    `__post_init__` enforces every declared scalar/enum/nested type (not
+    just `timeoutMsMax`/`requiredScopes` membership, the two checks EP-02.3
+    originally shipped): a plain `str` `version` is canonicalized to `SemVer`
+    in place (via `object.__setattr__`, the standard frozen-dataclass
+    canonicalization technique — safe here because it runs once, inside
+    `__post_init__`, before the instance is ever observed by calling code);
+    an invalid string or any non-`str`/`SemVer` value raises deterministically
+    instead of silently retaining an un-validated `version`. `requiredScopes`
+    is copied into a fresh `tuple` the same way, so a caller-owned `list`
+    passed at construction can never be mutated afterward to change the
+    spec's effective scopes.
     """
 
     name: str
@@ -160,16 +194,75 @@ class ToolSpec:
     cost: Optional[Cost] = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.name, str):
+            raise ValueError(
+                f"ToolSpec.name must be a str, got {type(self.name).__name__}: {self.name!r}"
+            )
+        if not isinstance(self.description, str):
+            raise ValueError(
+                "ToolSpec.description must be a str, got "
+                f"{type(self.description).__name__}: {self.description!r}"
+            )
+
+        if isinstance(self.version, SemVer):
+            pass
+        elif isinstance(self.version, str):
+            # Canonicalize a plain, syntactically valid version string to the
+            # validating SemVer type; SemVer() itself raises deterministically
+            # for anything malformed (see SemVer above).
+            object.__setattr__(self, "version", SemVer(self.version))
+        else:
+            raise ValueError(
+                "ToolSpec.version must be a str or SemVer, got "
+                f"{type(self.version).__name__}: {self.version!r}"
+            )
+
+        if not isinstance(self.sideEffects, SideEffectClass):
+            raise ValueError(
+                "ToolSpec.sideEffects must be a SideEffectClass, got "
+                f"{type(self.sideEffects).__name__}: {self.sideEffects!r}"
+            )
+
+        # bool is an int subclass; `isinstance(x, bool)` (not `type(x) is
+        # bool`) is still correct here because it's an *inclusion* check
+        # (accept exactly True/False) rather than the int-exclusion pattern
+        # `_require_strict_int` uses (reject bool while accepting int).
+        if not isinstance(self.idempotencyKeySupport, bool):
+            raise ValueError(
+                "ToolSpec.idempotencyKeySupport must be a bool, got "
+                f"{type(self.idempotencyKeySupport).__name__}: {self.idempotencyKeySupport!r}"
+            )
+
         _require_strict_int(self.timeoutMsMax, "ToolSpec.timeoutMsMax")
         if self.timeoutMsMax < 0:
             raise ValueError(
                 f"ToolSpec.timeoutMsMax must be non-negative: {self.timeoutMsMax!r}"
             )
-        for cap in self.requiredScopes:
+
+        if self.cost is not None and not isinstance(self.cost, Cost):
+            raise ValueError(
+                f"ToolSpec.cost must be a Cost or None, got {type(self.cost).__name__}: {self.cost!r}"
+            )
+
+        # Accept only a finite list/tuple as the scope collection — this
+        # single isinstance check already rejects strings, mappings, sets,
+        # and generators (none of which are `list`/`tuple`), not just
+        # validates membership of an already-assumed-good sequence.
+        if not isinstance(self.requiredScopes, (list, tuple)):
+            raise ValueError(
+                "ToolSpec.requiredScopes must be a list or tuple of Capability, got "
+                f"{type(self.requiredScopes).__name__}: {self.requiredScopes!r}"
+            )
+        scopes = tuple(self.requiredScopes)
+        for cap in scopes:
             if not isinstance(cap, Capability):
                 raise ValueError(
                     "ToolSpec.requiredScopes must contain Capability values"
                 )
+        # Copy into a fresh tuple (never the caller's original list/tuple
+        # object) so post-construction mutation of the caller's collection
+        # cannot change this spec's effective requiredScopes.
+        object.__setattr__(self, "requiredScopes", scopes)
 
     def to_wire(self) -> dict:
         out: dict = {
@@ -213,6 +306,16 @@ class ToolCall:
     itself (see `contracts._tool.StubTool` for the one place in this module
     a concrete `Tool` *does* validate, filling in for the not-yet-built
     dispatcher per EP-02.3 acceptance criterion 2).
+
+    `__post_init__` enforces every other declared scalar/enum type at both
+    direct-construction and `from_wire()` call sites (a single choke point,
+    same technique as `ToolSpec.version`): a plain `str` `callId` is
+    canonicalized to `Id`; `name` must be `str` (a JSON `number`/`bool`/`null`
+    name is a malformed wire value, not a forward-compatible one, and is
+    rejected rather than silently accepted); `idempotencyKey` must be `str`
+    or `None`; `trust` must already be a `ToolCallTrust` member (a malformed
+    wire `trust` string is rejected earlier, inside `from_wire()`'s
+    `ToolCallTrust(...)` lookup, before this constructor ever sees it).
     """
 
     callId: Id
@@ -220,6 +323,32 @@ class ToolCall:
     arguments: Json
     idempotencyKey: Optional[str] = None
     trust: ToolCallTrust = ToolCallTrust.Untrusted
+
+    def __post_init__(self) -> None:
+        if isinstance(self.callId, Id):
+            pass
+        elif isinstance(self.callId, str):
+            object.__setattr__(self, "callId", Id(self.callId))
+        else:
+            raise ValueError(
+                f"ToolCall.callId must be a str or Id, got {type(self.callId).__name__}: {self.callId!r}"
+            )
+
+        if not isinstance(self.name, str):
+            raise ValueError(
+                f"ToolCall.name must be a str, got {type(self.name).__name__}: {self.name!r}"
+            )
+
+        if self.idempotencyKey is not None and not isinstance(self.idempotencyKey, str):
+            raise ValueError(
+                "ToolCall.idempotencyKey must be a str or None, got "
+                f"{type(self.idempotencyKey).__name__}: {self.idempotencyKey!r}"
+            )
+
+        if not isinstance(self.trust, ToolCallTrust):
+            raise ValueError(
+                f"ToolCall.trust must be a ToolCallTrust, got {type(self.trust).__name__}: {self.trust!r}"
+            )
 
     def to_wire(self) -> dict:
         out: dict = {
@@ -289,6 +418,39 @@ class EffectRecord:
     result: Optional[Json] = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.idemKey, str):
+            raise ValueError(
+                f"EffectRecord.idemKey must be a str, got {type(self.idemKey).__name__}: {self.idemKey!r}"
+            )
+        if not isinstance(self.tenantId, str):
+            raise ValueError(
+                f"EffectRecord.tenantId must be a str, got {type(self.tenantId).__name__}: {self.tenantId!r}"
+            )
+        if not isinstance(self.goalId, str):
+            raise ValueError(
+                f"EffectRecord.goalId must be a str, got {type(self.goalId).__name__}: {self.goalId!r}"
+            )
+        if not isinstance(self.stepId, str):
+            raise ValueError(
+                f"EffectRecord.stepId must be a str, got {type(self.stepId).__name__}: {self.stepId!r}"
+            )
+        if not isinstance(self.toolName, str):
+            raise ValueError(
+                f"EffectRecord.toolName must be a str, got {type(self.toolName).__name__}: {self.toolName!r}"
+            )
+        if not isinstance(self.class_, SideEffectClass):
+            raise ValueError(
+                f"EffectRecord.class_ must be a SideEffectClass, got {type(self.class_).__name__}: {self.class_!r}"
+            )
+        if not isinstance(self.phase, EffectPhase):
+            raise ValueError(
+                f"EffectRecord.phase must be an EffectPhase, got {type(self.phase).__name__}: {self.phase!r}"
+            )
+        if self.externalRef is not None and not isinstance(self.externalRef, str):
+            raise ValueError(
+                "EffectRecord.externalRef must be a str or None, got "
+                f"{type(self.externalRef).__name__}: {self.externalRef!r}"
+            )
         if self.createdAt.tzinfo is None:
             raise ValueError("EffectRecord.createdAt must be timezone-aware")
         if self.updatedAt.tzinfo is None:
@@ -349,6 +511,36 @@ class ToolResult:
     output: Json
     cost: Optional[Cost] = None
     effects: Optional[Tuple[EffectRecord, ...]] = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.callId, Id):
+            pass
+        elif isinstance(self.callId, str):
+            object.__setattr__(self, "callId", Id(self.callId))
+        else:
+            raise ValueError(
+                f"ToolResult.callId must be a str or Id, got {type(self.callId).__name__}: {self.callId!r}"
+            )
+
+        if self.cost is not None and not isinstance(self.cost, Cost):
+            raise ValueError(
+                f"ToolResult.cost must be a Cost or None, got {type(self.cost).__name__}: {self.cost!r}"
+            )
+
+        if self.effects is not None:
+            if not isinstance(self.effects, (list, tuple)):
+                raise ValueError(
+                    "ToolResult.effects must be a list or tuple of EffectRecord or None, got "
+                    f"{type(self.effects).__name__}: {self.effects!r}"
+                )
+            effects = tuple(self.effects)
+            for effect in effects:
+                if not isinstance(effect, EffectRecord):
+                    raise ValueError(
+                        "ToolResult.effects must contain only EffectRecord values, got "
+                        f"{type(effect).__name__}: {effect!r}"
+                    )
+            object.__setattr__(self, "effects", effects)
 
     def to_wire(self) -> dict:
         out: dict = {"callId": str(self.callId), "output": self.output}
@@ -455,7 +647,14 @@ _STUB_OUTPUT_SCHEMA: Json = {
 
 def _stub_schema_errors(schema: Mapping[str, object], arguments: object) -> list:
     """Deterministic validation against the stub's own fixed schema shape
-    only — see module comment above. Not a general JSON Schema validator."""
+    only — see module comment above. Not a general JSON Schema validator.
+
+    Diagnostics are ordered canonically (required-property checks in the
+    schema's own fixed `required` order, then unexpected/wrong-type property
+    names sorted ascending) rather than by `arguments`' incidental dict
+    insertion order — two semantically-identical-but-differently-ordered
+    invalid mappings therefore always produce byte-identical error messages.
+    """
     if not isinstance(arguments, Mapping):
         return ["arguments must be a JSON object"]
     errors: list = []
@@ -464,14 +663,13 @@ def _stub_schema_errors(schema: Mapping[str, object], arguments: object) -> list
         if required_name not in arguments:
             errors.append(f"missing required property: {required_name}")
     if schema.get("additionalProperties") is False:
-        for key in arguments:
-            if key not in properties:
-                errors.append(f"unexpected property: {key}")
-    for name, value in arguments.items():
+        for key in sorted(key for key in arguments if key not in properties):
+            errors.append(f"unexpected property: {key}")
+    for name in sorted(arguments):
         prop_schema = properties.get(name)
         if prop_schema is None:
             continue
-        if prop_schema.get("type") == "string" and not isinstance(value, str):
+        if prop_schema.get("type") == "string" and not isinstance(arguments[name], str):
             errors.append(f"property {name} must be a string")
     return errors
 

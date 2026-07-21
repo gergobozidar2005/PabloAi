@@ -184,6 +184,18 @@ class Cost:
         # §12.1 says Micros "avoids float"; it does not say "non-negative"
         # (unlike DurationMs) — enforce int-ness only.
         _require_strict_int(self.amount, "Cost.amount")
+        if not isinstance(self.estimated, bool):
+            raise ValueError(
+                f"Cost.estimated must be a bool, got {type(self.estimated).__name__}: {self.estimated!r}"
+            )
+        if not isinstance(self.currency, str):
+            raise ValueError(
+                f"Cost.currency must be a str, got {type(self.currency).__name__}: {self.currency!r}"
+            )
+        if self.usage is not None and not isinstance(self.usage, TokenUsage):
+            raise ValueError(
+                f"Cost.usage must be a TokenUsage or None, got {type(self.usage).__name__}: {self.usage!r}"
+            )
 
     def to_wire(self) -> dict:
         out: dict = {
