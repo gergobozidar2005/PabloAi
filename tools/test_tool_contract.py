@@ -18,7 +18,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import get_args
+from typing import AsyncIterator, Optional, Tuple, Union, get_args, get_type_hints
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -849,6 +849,542 @@ def test_stub_tool_bypass_would_be_caught_by_valid_output_shape():
 
     result = _run(go())
     assert set(result.output.keys()) == {"echo"}
+
+
+# ─────────────────────────── review follow-up: exact Tool interface (MAJ-03) ─
+# The independent review found no test protected the *exact* resolved
+# `Tool.invoke` return annotation, so a mutation narrowing it from
+# `Union[ToolResult, AsyncIterator[ToolEvent]]` to plain `ToolResult` (or
+# any other change) passed the full existing suite silently. These tests
+# resolve annotations with `typing.get_type_hints` (not `inspect.signature`,
+# which only sees the raw string under `from __future__ import annotations`)
+# so a change to the annotation itself — not just runtime behaviour — fails.
+def test_tool_spec_method_resolved_return_annotation():
+    hints = get_type_hints(tool.Tool.spec)
+    assert hints["return"] is tool.ToolSpec
+
+
+def test_tool_invoke_resolved_parameter_annotations():
+    hints = get_type_hints(tool.Tool.invoke)
+    assert hints["ctx"] is shared.RequestContext
+    assert hints["call"] is tool.ToolCall
+
+
+def test_tool_invoke_resolved_return_annotation_is_exact_union():
+    """Load-bearing: a mutation that narrows invoke()'s return annotation to
+    just `ToolResult` (dropping the streaming member) must fail this test —
+    every other existing test in this module passes under that mutation."""
+    hints = get_type_hints(tool.Tool.invoke)
+    expected = Union[tool.ToolResult, AsyncIterator[tool.ToolEvent]]
+    assert hints["return"] == expected
+
+
+def test_tool_abstract_methods_are_coroutine_functions_on_the_interface():
+    # Distinct from test_spec_and_invoke_are_coroutine_functions (which only
+    # checks the StubTool override) — this checks the ABC's own declared
+    # methods are coroutine functions, independent of any implementation.
+    assert asyncio.iscoroutinefunction(tool.Tool.spec)
+    assert asyncio.iscoroutinefunction(tool.Tool.invoke)
+
+
+def test_tool_invoke_is_not_an_async_generator_function():
+    # invoke() *resolves to* an async iterator on the streaming branch, but
+    # invoke() itself is a coroutine method, not an async-generator method
+    # (unlike ModelProvider.generate()) — calling it must be awaited once to
+    # get either a ToolResult or a Stream[ToolEvent], not iterated directly.
+    assert not inspect.isasyncgenfunction(tool.Tool.invoke)
+    assert not inspect.isasyncgenfunction(tool.StubTool.invoke)
+    assert not inspect.isasyncgenfunction(_StreamingTool.invoke)
+
+
+def test_partial_tool_implementation_remains_abstract():
+    class _SpecOnlyTool(tool.Tool):
+        async def spec(self) -> "tool.ToolSpec":
+            return _tool_spec()
+        # invoke() intentionally not implemented
+
+    _raises(TypeError, lambda: _SpecOnlyTool())
+
+    class _InvokeOnlyTool(tool.Tool):
+        async def invoke(self, ctx, call):
+            return tool.ToolResult(callId=call.callId, output={})
+        # spec() intentionally not implemented
+
+    _raises(TypeError, lambda: _InvokeOnlyTool())
+
+
+def test_complete_immediate_result_implementation_is_constructible():
+    class _ImmediateTool(tool.Tool):
+        async def spec(self) -> "tool.ToolSpec":
+            return _tool_spec(name="immediate")
+
+        async def invoke(self, ctx, call):
+            return tool.ToolResult(callId=call.callId, output={"ok": True})
+
+    impl = _ImmediateTool()
+    assert isinstance(impl, tool.Tool)
+
+    async def go():
+        return await impl.invoke(_ctx(), _tool_call())
+
+    result = _run(go())
+    assert isinstance(result, tool.ToolResult)
+
+
+def test_complete_streaming_result_implementation_is_constructible():
+    streamer = _StreamingTool()
+    assert isinstance(streamer, tool.Tool)
+
+    async def go():
+        stream = await streamer.invoke(_ctx(), _tool_call())
+        return [ev async for ev in stream]
+
+    events = _run(go())
+    assert len(events) == 3
+
+
+# ─────────────────────────── review follow-up: ToolSpec annotations (MAJ-02/03) ─
+def test_tool_spec_resolved_field_annotations():
+    hints = get_type_hints(tool.ToolSpec)
+    assert hints["name"] is str
+    assert hints["version"] is tool.SemVer
+    assert hints["description"] is str
+    assert hints["requiredScopes"] == Tuple[shared.Capability, ...]
+    assert hints["sideEffects"] is tool.SideEffectClass
+    assert hints["idempotencyKeySupport"] is bool
+    assert hints["timeoutMsMax"] is int
+    assert hints["cost"] == Optional[shared.Cost]
+
+
+def test_tool_spec_version_plain_string_canonicalizes_to_semver():
+    spec = _tool_spec(version="2.5.0")
+    assert isinstance(spec.version, tool.SemVer)
+    assert spec.version == "2.5.0"
+
+
+def test_tool_spec_version_semver_instance_passthrough():
+    v = tool.SemVer("3.0.0")
+    spec = _tool_spec(version=v)
+    assert spec.version is v
+
+
+def test_tool_spec_rejects_invalid_semver_string():
+    _raises(ValueError, lambda: _tool_spec(version="not-semver"))
+
+
+def test_tool_spec_rejects_non_str_non_semver_version():
+    _raises(ValueError, lambda: _tool_spec(version=123))
+    _raises(ValueError, lambda: _tool_spec(version=None))
+
+
+def test_tool_spec_rejects_unicode_digit_semver():
+    _raises(ValueError, lambda: _tool_spec(version="1٢2.0.0"))
+
+
+def test_tool_spec_required_scopes_list_converted_to_tuple():
+    """Load-bearing: a mutation reverting the tuple-copy canonicalization
+    (storing the caller's list as-is) must fail this test."""
+    spec = _tool_spec(requiredScopes=[shared.Capability()])
+    assert type(spec.requiredScopes) is tuple
+
+
+def test_tool_spec_required_scopes_caller_mutation_isolation():
+    source = [shared.Capability()]
+    spec = _tool_spec(requiredScopes=source)
+    source.append(shared.Capability())
+    assert len(spec.requiredScopes) == 1
+    assert len(source) == 2
+
+
+def test_tool_spec_rejects_string_as_scope_collection():
+    _raises(ValueError, lambda: _tool_spec(requiredScopes="abc"))
+
+
+def test_tool_spec_rejects_mapping_as_scope_collection():
+    _raises(ValueError, lambda: _tool_spec(requiredScopes={"a": shared.Capability()}))
+
+
+def test_tool_spec_rejects_set_as_scope_collection():
+    _raises(ValueError, lambda: _tool_spec(requiredScopes={shared.Capability()}))
+
+
+def test_tool_spec_idempotency_key_support_rejects_int():
+    """Load-bearing: idempotencyKeySupport=1 (int, not bool) must raise —
+    bool is an int subclass in Python so a naive `isinstance(x, int)` check
+    would wrongly accept this."""
+    _raises(ValueError, lambda: _tool_spec(idempotencyKeySupport=1))
+    _raises(ValueError, lambda: _tool_spec(idempotencyKeySupport=0))
+
+
+def test_tool_spec_idempotency_key_support_accepts_real_bool():
+    spec = _tool_spec(idempotencyKeySupport=True)
+    assert spec.idempotencyKeySupport is True
+
+
+def test_tool_spec_rejects_non_str_name():
+    _raises(ValueError, lambda: _tool_spec(name=123))
+    _raises(ValueError, lambda: _tool_spec(name=True))
+
+
+def test_tool_spec_rejects_non_str_description():
+    _raises(ValueError, lambda: _tool_spec(description=123))
+
+
+def test_tool_spec_rejects_non_enum_side_effects():
+    _raises(ValueError, lambda: _tool_spec(sideEffects="Pure"))
+
+
+def test_tool_spec_rejects_malformed_cost():
+    _raises(ValueError, lambda: _tool_spec(cost="not-a-cost"))
+    _raises(ValueError, lambda: _tool_spec(cost=123))
+
+
+def test_tool_spec_to_wire_scalar_types_are_json_primitives():
+    spec = _tool_spec(
+        idempotencyKeySupport=True,
+        cost=shared.Cost(amount=5, estimated=False),
+    )
+    wire = spec.to_wire()
+    assert type(wire["name"]) is str
+    assert type(wire["version"]) is str
+    assert type(wire["description"]) is str
+    assert type(wire["sideEffects"]) is str
+    assert wire["idempotencyKeySupport"] is True
+    assert type(wire["timeoutMsMax"]) is int
+    assert wire["timeoutMsMax"] == spec.timeoutMsMax
+    assert wire["cost"]["amount"] == 5
+
+
+# ─────────────────────────── review follow-up: full SemVer matrix (MAJ-01/03) ─
+# Every vector from the review's required matrix, tested against both
+# SemVer(value) directly and ToolSpec(version=value, ...) where applicable —
+# not just "the regex exists" but each individual grammar rule.
+_SEMVER_VALID = [
+    "0.0.0",
+    "1.0.0",
+    "1.2.3-alpha",
+    "1.2.3-alpha.1",
+    "1.2.3-0.3.7",
+    "1.2.3-x.7.z.92",
+    "1.2.3+build.1",
+    "1.2.3-alpha+build.1",
+]
+
+_SEMVER_INVALID = [
+    "01.0.0",
+    "1.01.0",
+    "1.0.01",
+    "1.0",
+    "1",
+    "v1.2.3",
+    "1.2.3-",
+    "1.2.3+",
+    "1.2.3-01",
+    "1.2.3-alpha.01",
+    "1.2.3-alpha..1",
+    "1.2.3-_",
+    "1.2.3+build..1",
+    "1٢0.0.0",  # ARABIC-INDIC DIGIT TWO in the major core component
+]
+
+
+def test_semver_full_valid_matrix():
+    for v in _SEMVER_VALID:
+        sv = tool.SemVer(v)
+        assert sv == v, v
+
+
+def test_semver_full_invalid_matrix():
+    for v in _SEMVER_INVALID:
+        _raises(ValueError, lambda v=v: tool.SemVer(v))
+
+
+def test_tool_spec_version_full_valid_matrix():
+    for v in _SEMVER_VALID:
+        spec = _tool_spec(version=v)
+        assert isinstance(spec.version, tool.SemVer)
+        assert spec.version == v, v
+
+
+def test_tool_spec_version_full_invalid_matrix():
+    for v in _SEMVER_INVALID:
+        _raises(ValueError, lambda v=v: _tool_spec(version=v))
+
+
+def test_semver_rejects_leading_zero_numeric_prerelease_specifically():
+    """Load-bearing: this is the exact bug the review found — a numeric
+    prerelease identifier with a leading zero must be rejected, not silently
+    accepted as "any alphanumeric-and-hyphen run"."""
+    _raises(ValueError, lambda: tool.SemVer("1.2.3-01"))
+    _raises(ValueError, lambda: tool.SemVer("1.2.3-alpha.01"))
+    # a single "0" identifier (no leading zero, since it IS zero) is valid
+    tool.SemVer("1.2.3-0")
+    tool.SemVer("1.2.3-alpha.0")
+
+
+def test_semver_rejects_unicode_core_digits_specifically():
+    """Load-bearing: Python's \\d (without re.ASCII) matches Unicode decimal
+    digits — the pre-fix regex used \\d and silently accepted this."""
+    _raises(ValueError, lambda: tool.SemVer("1٢0.0.0"))
+    _raises(ValueError, lambda: tool.SemVer("1.2٢0.0"))
+    _raises(ValueError, lambda: tool.SemVer("1.2.3٢"))
+
+
+def test_semver_rejects_empty_prerelease_identifier():
+    _raises(ValueError, lambda: tool.SemVer("1.2.3-"))
+    _raises(ValueError, lambda: tool.SemVer("1.2.3-alpha..1"))
+    _raises(ValueError, lambda: tool.SemVer("1.2.3-.alpha"))
+
+
+def test_semver_rejects_empty_build_identifier():
+    _raises(ValueError, lambda: tool.SemVer("1.2.3+"))
+    _raises(ValueError, lambda: tool.SemVer("1.2.3+build..1"))
+    _raises(ValueError, lambda: tool.SemVer("1.2.3+.build"))
+
+
+def test_semver_build_metadata_allows_leading_zeroes():
+    """Build identifiers, unlike prerelease identifiers, have no leading-zero
+    rule per semver.org 2.0.0 — only prerelease numeric identifiers do."""
+    v = tool.SemVer("1.2.3+01.02.build")
+    assert v == "1.2.3+01.02.build"
+
+
+def test_semver_alphanumeric_prerelease_still_allowed():
+    assert tool.SemVer("1.2.3-alpha") == "1.2.3-alpha"
+    assert tool.SemVer("1.2.3-x-y-z") == "1.2.3-x-y-z"
+
+
+# ─────────────────────────── review follow-up: ToolCall strict types (MAJ-02) ─
+def test_tool_call_resolved_field_annotations():
+    hints = get_type_hints(tool.ToolCall)
+    assert hints["callId"] is shared.Id
+    assert hints["name"] is str
+    assert hints["idempotencyKey"] == Optional[str]
+    assert hints["trust"] is tool.ToolCallTrust
+
+
+def test_tool_call_callid_plain_string_canonicalizes_to_id():
+    call = tool.ToolCall(callId="cal_x", name="n", arguments={})
+    assert isinstance(call.callId, shared.Id)
+
+
+def test_tool_call_from_wire_rejects_numeric_name():
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": 123, "arguments": {}}
+    ))
+
+
+def test_tool_call_from_wire_rejects_boolean_name():
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": True, "arguments": {}}
+    ))
+
+
+def test_tool_call_from_wire_rejects_null_name():
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": None, "arguments": {}}
+    ))
+
+
+def test_tool_call_from_wire_rejects_numeric_idempotency_key():
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": "n", "arguments": {}, "idempotencyKey": 123}
+    ))
+
+
+def test_tool_call_from_wire_rejects_boolean_idempotency_key():
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": "n", "arguments": {}, "idempotencyKey": True}
+    ))
+
+
+def test_tool_call_from_wire_rejects_list_and_mapping_idempotency_key():
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": "n", "arguments": {}, "idempotencyKey": [1]}
+    ))
+    _raises(ValueError, lambda: tool.ToolCall.from_wire(
+        {"callId": "cal_1", "name": "n", "arguments": {}, "idempotencyKey": {"a": 1}}
+    ))
+
+
+def test_tool_call_direct_construction_rejects_malformed_trust():
+    _raises(ValueError, lambda: tool.ToolCall(callId="cal_1", name="n", arguments={}, trust=123))
+
+
+def test_tool_call_direct_construction_rejects_numeric_name():
+    _raises(ValueError, lambda: tool.ToolCall(callId="cal_1", name=123, arguments={}))
+
+
+def test_tool_call_direct_construction_rejects_malformed_idempotency_key():
+    _raises(ValueError, lambda: tool.ToolCall(callId="cal_1", name="n", arguments={}, idempotencyKey=1))
+
+
+def test_tool_call_known_valid_wire_data_still_round_trips():
+    # Regression guard for the strict-type additions: previously-valid wire
+    # payloads must still construct and round-trip unchanged.
+    wire = {
+        "callId": "cal_9",
+        "name": "lookup",
+        "arguments": {"q": "x"},
+        "idempotencyKey": "idem-9",
+        "trust": "Trusted",
+        "futureField": "ignored",
+    }
+    call = tool.ToolCall.from_wire(wire)
+    assert call.callId == "cal_9"
+    assert call.name == "lookup"
+    assert call.idempotencyKey == "idem-9"
+    assert call.trust is tool.ToolCallTrust.Trusted
+
+
+# ─────────────────────────── review follow-up: ToolResult / EffectRecord ─────
+def test_tool_result_callid_plain_string_canonicalizes_to_id():
+    result = tool.ToolResult(callId="cal_x", output={})
+    assert isinstance(result.callId, shared.Id)
+
+
+def test_tool_result_rejects_malformed_cost():
+    _raises(ValueError, lambda: tool.ToolResult(callId="cal_1", output={}, cost="nope"))
+
+
+def test_tool_result_rejects_non_sequence_effects():
+    _raises(ValueError, lambda: tool.ToolResult(callId="cal_1", output={}, effects="nope"))
+
+
+def test_tool_result_rejects_wrong_element_type_in_effects():
+    _raises(ValueError, lambda: tool.ToolResult(callId="cal_1", output={}, effects=("not-a-record",)))
+
+
+def test_tool_result_effects_list_converted_to_tuple():
+    rec = _effect_record()
+    result = tool.ToolResult(callId="cal_1", output={}, effects=[rec])
+    assert type(result.effects) is tuple
+
+
+def test_effect_record_rejects_malformed_idem_key():
+    _raises(ValueError, lambda: _effect_record(idemKey=123))
+
+
+def test_effect_record_rejects_malformed_tool_name():
+    _raises(ValueError, lambda: _effect_record(toolName=123))
+
+
+def test_effect_record_rejects_non_enum_class():
+    _raises(ValueError, lambda: _effect_record(class_="Effectful"))
+
+
+def test_effect_record_rejects_non_enum_phase():
+    _raises(ValueError, lambda: _effect_record(phase="Committed"))
+
+
+def test_effect_record_rejects_malformed_external_ref():
+    _raises(ValueError, lambda: _effect_record(externalRef=123))
+
+
+# ─────────────────────────── review follow-up: StubTool determinism (MIN-01/02) ─
+def test_stub_tool_diagnostic_ordering_independent_of_insertion_order():
+    """Load-bearing: two semantically-identical invalid mappings that differ
+    only in key insertion order must produce byte-identical diagnostics."""
+    stub = tool.StubTool()
+    call_a = _tool_call(name="stub_echo", arguments={"zeta": 1, "alpha": 2})
+    call_b = _tool_call(name="stub_echo", arguments={"alpha": 2, "zeta": 1})
+
+    async def go(call):
+        await stub.invoke(_ctx(), call)
+
+    def _capture(call):
+        try:
+            _run(go(call))
+            raise AssertionError("expected ToolError")
+        except tool.ToolError as e:
+            return e.error.message
+
+    msg_a = _capture(call_a)
+    msg_b = _capture(call_b)
+    assert msg_a == msg_b
+    assert msg_a.index("alpha") < msg_a.index("zeta")
+
+
+def test_stub_tool_reports_missing_and_unexpected_simultaneously():
+    stub = tool.StubTool()
+    call = _tool_call(name="stub_echo", arguments={"extra": 1})
+
+    async def go():
+        await stub.invoke(_ctx(), call)
+
+    try:
+        _run(go())
+        raise AssertionError("expected ToolError")
+    except tool.ToolError as e:
+        assert "missing required property: text" in e.error.message
+        assert "unexpected property: extra" in e.error.message
+
+
+def test_stub_tool_rejects_non_object_arguments():
+    stub = tool.StubTool()
+    call = _tool_call(name="stub_echo", arguments="not-an-object")
+
+    async def go():
+        await stub.invoke(_ctx(), call)
+
+    try:
+        _run(go())
+        raise AssertionError("expected ToolError")
+    except tool.ToolError as e:
+        assert e.error.code is shared.ErrorCode.SCHEMA_VALIDATION_FAILED
+        assert "arguments must be a JSON object" in e.error.message
+
+
+def test_stub_tool_error_carries_trace_id_from_context():
+    stub = tool.StubTool()
+    call = _tool_call(name="stub_echo", arguments={})
+
+    async def go():
+        await stub.invoke(_ctx(), call)
+
+    try:
+        _run(go())
+        raise AssertionError("expected ToolError")
+    except tool.ToolError as e:
+        assert e.error.traceId == _TID
+
+
+def test_stub_tool_does_not_mutate_source_arguments_mapping():
+    stub = tool.StubTool()
+    args = {"text": "hi"}
+    call = _tool_call(name="stub_echo", arguments=args)
+
+    async def go():
+        return await stub.invoke(_ctx(), call)
+
+    _run(go())
+    assert args == {"text": "hi"}
+
+
+def test_stub_tool_result_preserves_call_id():
+    stub = tool.StubTool()
+    call = _tool_call(callId=shared.Id("cal_specific"), name="stub_echo", arguments={"text": "hi"})
+
+    async def go():
+        return await stub.invoke(_ctx(), call)
+
+    result = _run(go())
+    assert result.callId == "cal_specific"
+
+
+def test_stub_tool_output_compatible_with_declared_output_schema():
+    stub = tool.StubTool()
+    call = _tool_call(name="stub_echo", arguments={"text": "hi"})
+
+    async def go():
+        spec = await stub.spec()
+        result = await stub.invoke(_ctx(), call)
+        return spec, result
+
+    spec, result = _run(go())
+    required = set(spec.outputSchema.get("required", ()))
+    properties = set(spec.outputSchema.get("properties", {}))
+    assert required <= set(result.output.keys()) <= properties
 
 
 def _all_tests():

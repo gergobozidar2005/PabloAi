@@ -747,6 +747,29 @@ def test_cost_to_wire_never_emits_float_for_amount():
     assert not isinstance(c.to_wire()["amount"], bool)
 
 
+# ─────────────────────────── EP-02.3 review follow-up (MAJ-02): Cost.estimated
+# / Cost.currency / Cost.usage previously bypassed __post_init__ entirely —
+# ToolSpec.cost / ToolResult.cost embed Cost, so a malformed nested Cost was
+# a silent bypass of those EP-02.3 boundaries too ─────────────────────────
+def test_cost_estimated_rejects_non_bool():
+    _raises(ValueError, lambda: shared.Cost(amount=1, estimated="yes"))
+    _raises(ValueError, lambda: shared.Cost(amount=1, estimated=1))
+
+
+def test_cost_currency_rejects_non_str():
+    _raises(ValueError, lambda: shared.Cost(amount=1, estimated=True, currency=123))
+
+
+def test_cost_usage_rejects_non_token_usage():
+    _raises(ValueError, lambda: shared.Cost(amount=1, estimated=True, usage="not-usage"))
+
+
+def test_cost_usage_accepts_none_and_valid_token_usage():
+    assert shared.Cost(amount=1, estimated=True, usage=None).usage is None
+    usage = shared.TokenUsage(input=1, output=2)
+    assert shared.Cost(amount=1, estimated=True, usage=usage).usage is usage
+
+
 def test_error_info_retry_after_accepts_valid_non_negative_int():
     info = shared.ErrorInfo(
         code=shared.ErrorCode.RATE_LIMITED, category=shared.ErrorCategory.Resource,
